@@ -1,3 +1,6 @@
+---
+layout: null
+---
 <!doctype html>
 <html lang="ko">
 <head>
@@ -6,58 +9,9 @@
   <meta name="description" content="김찬수의 개발과 보안 학습 기록">
   <meta name="theme-color" content="#000000">
   <title>김찬수 | Field Notes</title>
-  <style>
-    :root { color-scheme: dark; --ink:#edf2ff; --muted:#a7b2ca; --paper:#000000; --card:#000000; --line:#29304a; --green:#a78bfa; --deep:#000000; }
-    * { box-sizing:border-box; }
-    html { scroll-behavior:smooth; }
-    body { margin:0; background:var(--paper); color:var(--ink); font-family:Inter, Pretendard, "Noto Sans KR", system-ui, sans-serif; line-height:1.65; }
-    a { color:inherit; text-decoration:none; }
-    .wrap { width:min(1080px, calc(100% - 40px)); margin:auto; }
-    .topbar { display:flex; align-items:center; justify-content:space-between; padding:24px 0; border-bottom:1px solid var(--line); }
-    .brand { font-family:ui-monospace, SFMono-Regular, Menlo, monospace; font-weight:800; letter-spacing:.06em; }
-    .brand span { color:#7dd3fc; }
-    .topbar-tools { display:flex; align-items:center; gap:20px; }
-    .topbar small { color:var(--muted); font-size:.8rem; }
-    .admin-link { padding:7px 11px; border:1px solid var(--line); border-radius:8px; color:#a5a1ff; font-size:.8rem; font-weight:700; }
-    .admin-link:hover { border-color:#8b5cf6; }
-    .hero { position:relative; display:grid; grid-template-columns:minmax(0,1fr) minmax(190px,270px); align-items:center; gap:28px; overflow:hidden; margin:34px 0 54px; padding:clamp(34px,7vw,78px); border-radius:18px; background:var(--deep); color:#f5f4ef; }
-    .hero-copy { position:relative; z-index:2; min-width:0; max-width:640px; }
-    .hero-mascot { display:block; position:relative; z-index:1; width:100%; max-height:420px; object-fit:contain; filter:none; }
-    .hero:after { content:none; }
-    .eyebrow { display:flex; gap:10px; align-items:center; color:var(--green); font:700 .78rem ui-monospace,monospace; letter-spacing:.14em; text-transform:uppercase; }
-    .dot { width:8px; height:8px; border-radius:50%; background:var(--green); box-shadow:0 0 14px var(--green); }
-    h1 { max-width:100%; margin:22px 0 16px; font-size:clamp(2.4rem,5.4vw,4.6rem); line-height:1.08; letter-spacing:-.065em; }
-    h1 em { color:var(--green); font-style:normal; }
-    .affiliation { margin:-6px 0 14px; color:#8993ab; font-size:.88rem; letter-spacing:.02em; }
-    .intro { max-width:500px; color:#c0cbca; font-size:1.05rem; }
-    .hero-foot { display:flex; align-items:center; justify-content:space-between; gap:24px; margin-top:36px; }
-    .button { display:inline-flex; align-items:center; gap:12px; padding:12px 17px; border-radius:8px; background:linear-gradient(110deg,#38bdf8,#a78bfa); color:#101326; font-weight:800; }
-    .hero-note { color:#9daead; font: .78rem ui-monospace,monospace; }
-    section { margin:64px 0; }
-    .section-head { display:flex; align-items:end; justify-content:space-between; gap:20px; margin-bottom:22px; }
-    .section-kicker { color:#7dd3fc; font:700 .75rem ui-monospace,monospace; letter-spacing:.12em; text-transform:uppercase; }
-    h2 { margin:4px 0 0; font-size:clamp(1.7rem,4vw,2.35rem); letter-spacing:-.045em; }
-    .section-head p { margin:0; color:var(--muted); font-size:.9rem; }
-    .about { display:grid; grid-template-columns:1fr 1.5fr; gap:30px; padding:30px; border:1px solid var(--line); border-radius:14px; background:var(--card); }
-    .about-label { color:var(--muted); font: .8rem ui-monospace,monospace; }
-    .about p { margin:0; }
-    .tags { display:flex; flex-wrap:wrap; gap:8px; margin-top:18px; }
-    .tag { padding:5px 10px; border:1px solid var(--line); border-radius:99px; color:#bdc8e2; font-size:.78rem; }
-    .grid { display:grid; grid-template-columns:repeat(3,1fr); gap:14px; }
-    .card { min-height:190px; display:flex; flex-direction:column; padding:22px; border:1px solid var(--line); border-radius:12px; background:var(--card); transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease; }
-    .card:hover { transform:translateY(-4px); border-color:#8b5cf6; box-shadow:0 12px 28px rgba(85,75,180,.2); }
-    .card-top { display:flex; align-items:center; justify-content:space-between; color:#a7b2ca; font: .75rem ui-monospace,monospace; }
-    .card-icon { display:grid; place-items:center; width:34px; height:34px; border-radius:9px; background:#202844; color:#a78bfa; font-weight:800; }
-    .card h3 { margin:20px 0 5px; font-size:1.14rem; letter-spacing:-.03em; }
-    .card p { margin:0; color:var(--muted); font-size:.87rem; }
-    .card .arrow { margin-top:auto; padding-top:18px; color:#7dd3fc; font-size:.82rem; font-weight:700; }
-    .note { padding:20px 22px; border-left:3px solid #60a5fa; background:#000000; color:#bdc8e2; font-size:.9rem; }
-    footer { display:flex; justify-content:space-between; gap:16px; padding:24px 0 34px; border-top:1px solid var(--line); color:var(--muted); font-size:.8rem; }
-    footer span:last-child { font-family:ui-monospace,monospace; }
-    @media (max-width:720px) { .wrap{width:min(100% - 28px,560px)} .topbar{padding:18px 0;align-items:flex-start;flex-direction:column;gap:10px}.topbar-tools{width:100%;justify-content:space-between} .hero{grid-template-columns:1fr;gap:12px;margin:20px 0 42px;padding:30px 24px} .hero-copy{width:100%} .hero-mascot{width:min(58vw,220px);max-height:220px;justify-self:end;margin-top:-22px;margin-bottom:-18px} h1{font-size:clamp(2.4rem,9vw,4rem)} .hero-foot,.section-head,footer{align-items:flex-start;flex-direction:column} .hero-note{display:none} .about{grid-template-columns:1fr;gap:10px;padding:22px} .grid{grid-template-columns:1fr 1fr;gap:10px} .card{min-height:180px;padding:17px} }
-    @media (max-width:420px) { .grid{grid-template-columns:1fr} .card{min-height:160px} }
-    @media (prefers-reduced-motion:reduce) { html{scroll-behavior:auto} *,*::before,*::after{transition:none!important} }
-  </style>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.css">
+  <link rel="stylesheet" href="/assets/site.css?v={{ site.time | date: '%s' }}">
 </head>
 <body>
   <div class="wrap">
@@ -81,13 +35,12 @@
         <img class="hero-mascot" src="/duck-transparent.png" alt="컴퓨터를 공부하는 오리 캐릭터">
       </section>
 
-      <section id="about" aria-labelledby="about-title">
+      <section class="block" id="about" aria-labelledby="about-title">
         <div class="section-head">
-          <div><div class="section-kicker">01 / About</div><h2 id="about-title">이 블로그에 대하여</h2></div>
+          <h2 id="about-title">이 블로그에 대하여</h2>
           <p>배움의 흔적을 남기는 공간</p>
         </div>
         <div class="about">
-          <div class="about-label">WHO I AM</div>
           <div>
             <p>저는 KERT 소속 김찬수입니다. 이 페이지는 이번 나이트 프론티어 3기에서 배운 내용들을 카테고리별로 정리하여 기록하는 페이지입니다.</p>
             <div class="tags"><span class="tag">개발</span><span class="tag">정보보안</span><span class="tag">학습 기록</span></div>
@@ -95,34 +48,35 @@
         </div>
       </section>
 
-      <section id="categories" aria-labelledby="categories-title">
+      <section class="block" id="categories" aria-labelledby="categories-title">
         <div class="section-head">
-          <div><div class="section-kicker">02 / Index</div><h2 id="categories-title">관심 분야와 기록</h2></div>
+          <h2 id="categories-title">관심 분야와 기록</h2>
           <p>주제를 눌러 해당 기록을 모아볼 수 있어요.</p>
         </div>
         <div class="grid">
-          <a class="card" href="/categories.html?category=development"><div class="card-top"><span>01 / CODE</span><span class="card-icon">&lt;/&gt;</span></div><h3>개발</h3><p>개발 공부와 프로젝트에서 배운 것</p><span class="arrow">기록 보기 ↗</span></a>
-          <a class="card" href="/categories.html?category=ctf-wargame"><div class="card-top"><span>02 / PRACTICE</span><span class="card-icon">⌘</span></div><h3>CTF/Wargame</h3><p>문제 풀이와 분석 과정</p><span class="arrow">기록 보기 ↗</span></a>
-          <a class="card" href="/categories.html?category=bug-bounty"><div class="card-top"><span>03 / RESEARCH</span><span class="card-icon">◎</span></div><h3>Bug Bounty</h3><p>취약점 조사와 보안 학습 노트</p><span class="arrow">기록 보기 ↗</span></a>
-          <a class="card" href="/categories.html?category=tech-writing"><div class="card-top"><span>04 / NOTES</span><span class="card-icon">✎</span></div><h3>블로그/기술문서</h3><p>기술 개념과 시행착오를 글로 정리</p><span class="arrow">기록 보기 ↗</span></a>
-          <a class="card" href="/categories.html?category=papers"><div class="card-top"><span>05 / READING</span><span class="card-icon">⌕</span></div><h3>논문/컨퍼런스</h3><p>읽고 들은 내용을 요약하고 생각하기</p><span class="arrow">기록 보기 ↗</span></a>
-          <a class="card" href="/categories.html?category=activities"><div class="card-top"><span>06 / GROWTH</span><span class="card-icon">↗</span></div><h3>공모전/자격증</h3><p>도전과 활동, 준비 과정 기록</p><span class="arrow">기록 보기 ↗</span></a>
+          {% assign n = site.categories["development"] | size %}<a class="card" href="/categories.html?category=development"><div class="card-top"><span class="card-icon" aria-hidden="true">&lt;/&gt;</span><span class="card-count{% if n > 0 %} has{% endif %}">글 {{ n }}개</span></div><h3>개발</h3><p>개발 공부와 프로젝트에서 배운 것</p></a>
+          {% assign n = site.categories["ctf-wargame"] | size %}<a class="card" href="/categories.html?category=ctf-wargame"><div class="card-top"><span class="card-icon" aria-hidden="true">⌘</span><span class="card-count{% if n > 0 %} has{% endif %}">글 {{ n }}개</span></div><h3>CTF/Wargame</h3><p>문제 풀이와 분석 과정</p></a>
+          {% assign n = site.categories["bug-bounty"] | size %}<a class="card" href="/categories.html?category=bug-bounty"><div class="card-top"><span class="card-icon" aria-hidden="true">◎</span><span class="card-count{% if n > 0 %} has{% endif %}">글 {{ n }}개</span></div><h3>Bug Bounty</h3><p>취약점 조사와 보안 학습 노트</p></a>
+          {% assign n = site.categories["tech-writing"] | size %}<a class="card" href="/categories.html?category=tech-writing"><div class="card-top"><span class="card-icon" aria-hidden="true">✎</span><span class="card-count{% if n > 0 %} has{% endif %}">글 {{ n }}개</span></div><h3>블로그/기술문서</h3><p>기술 개념과 시행착오를 글로 정리</p></a>
+          {% assign n = site.categories["papers"] | size %}<a class="card" href="/categories.html?category=papers"><div class="card-top"><span class="card-icon" aria-hidden="true">⌕</span><span class="card-count{% if n > 0 %} has{% endif %}">글 {{ n }}개</span></div><h3>논문/컨퍼런스</h3><p>읽고 들은 내용을 요약하고 생각하기</p></a>
+          {% assign n = site.categories["activities"] | size %}<a class="card" href="/categories.html?category=activities"><div class="card-top"><span class="card-icon" aria-hidden="true">↗</span><span class="card-count{% if n > 0 %} has{% endif %}">글 {{ n }}개</span></div><h3>공모전/자격증</h3><p>도전과 활동, 준비 과정 기록</p></a>
         </div>
       </section>
 
-      <section aria-labelledby="archive-title">
+      <section class="block" id="recent" aria-labelledby="recent-title">
         <div class="section-head">
-          <div><div class="section-kicker">03 / Archive</div><h2 id="archive-title">카테고리 안내</h2></div>
-          <p>카테고리 카드를 누르면 주제별 게시글 목록으로 이동합니다.</p>
+          <h2 id="recent-title">최근에 쓴 글</h2>
+          <p>새로 올린 글부터 보여 드려요.</p>
         </div>
-        <div class="note">게시글이 등록되면 각 카테고리 목록에서 확인할 수 있습니다.</div>
-        <div aria-hidden="true" style="height:1px;overflow:hidden">
-          <span id="development">개발 기록</span><span id="ctf">CTF/Wargame 기록</span><span id="bounty">Bug Bounty 기록</span><span id="writing">기술문서 기록</span><span id="papers">논문/컨퍼런스 기록</span><span id="activities">공모전/자격증 기록</span>
-        </div>
+        {% if site.posts.size > 0 %}<div class="posts">
+          {% for post in site.posts limit:5 %}{% assign category = post.categories | first %}{% assign label = category %}{% case category %}{% when "development" %}{% assign label = "개발" %}{% when "ctf-wargame" %}{% assign label = "CTF/Wargame" %}{% when "bug-bounty" %}{% assign label = "Bug Bounty" %}{% when "tech-writing" %}{% assign label = "블로그/기술문서" %}{% when "papers" %}{% assign label = "논문/컨퍼런스" %}{% when "activities" %}{% assign label = "공모전/자격증" %}{% endcase %}
+          <a class="post" href="{{ post.url | relative_url }}"><span class="date">{{ post.date | date: "%Y.%m.%d" }}</span><h3>{{ post.title | escape }}</h3><p>{{ post.description | default: post.excerpt | strip_html | strip_newlines | truncate: 120 }}</p><span class="where">{{ label }}</span></a>
+          {% endfor %}
+        </div>{% else %}<p class="empty">아직 등록된 글이 없습니다.</p>{% endif %}
       </section>
     </main>
 
-    <footer><span>© 2026 김찬수 · 배움의 과정을 기록합니다.</span><span>MADE WITH CURIOSITY</span></footer>
+    <footer class="site-foot">© 2026 김찬수 · 배움의 과정을 기록합니다.</footer>
   </div>
 </body>
 </html>
