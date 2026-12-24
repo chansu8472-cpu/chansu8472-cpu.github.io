@@ -347,7 +347,8 @@ function createBodyEditor(root, options) {
     changed();
   }
 
-  function removePhoto(figure) {
+  async function removePhoto(figure) {
+    if (!await options.confirmRemove() || !figure.isConnected) return;
     const before = getValue(), previous = figure.previousElementSibling;
     const position = trimLines(previous.value).length;
     figure.remove();

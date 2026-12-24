@@ -28,6 +28,7 @@ permalink: /admin.html
     .photo{position:relative;margin:4px;padding:10px;border:1px solid transparent;border-radius:10px;text-align:center;cursor:grab}.photo:hover,.photo:focus,.photo:focus-within{border-color:var(--purple);background:#0a0c15;outline:0}.photo.dragging{opacity:.4}.photo img{display:block;max-width:100%;max-height:70vh;margin:0 auto;border-radius:8px;object-fit:contain}.photo-tools{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin-bottom:10px}.photo-tools .tool[aria-pressed=true]{border-color:var(--purple);color:#d9ccff}.photo-tools .photo-delete{color:#fecdd3;border-color:#51222f}.photo-caption{width:min(100%,560px);margin-top:8px;padding:6px 10px;border-color:transparent;background:none;text-align:center;font-size:.9rem;color:var(--muted)}.photo-missing{margin:0;padding:26px;border:1px dashed var(--danger);border-radius:8px;color:#fda4af;font-size:.9rem}
     .drop-marker{position:absolute;left:10px;right:10px;height:3px;margin-top:-1px;border-radius:3px;background:var(--purple);pointer-events:none}.undo-bar{margin:8px 0 0;font-size:.88rem}.tool.photo-add{border-color:var(--purple);color:#d9ccff}
     .preview-dialog{width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:#000;color:var(--ink)}.preview-dialog[open]{display:flex;flex-direction:column}.preview-bar{display:flex;align-items:center;gap:8px;padding:10px 16px;border-bottom:1px solid var(--line);background:#0a0c15}.preview-bar strong{margin-right:auto}.preview-bar button{margin:0}.preview-bar .tool[aria-pressed=true]{border-color:var(--purple);color:#d9ccff}.preview-dialog iframe{flex:1;width:100%;min-height:0;margin:0 auto;border:0;background:#000}.preview-dialog.phone iframe{width:min(390px,100%);border:solid var(--line);border-width:0 1px}
+    .confirm-dialog{width:min(440px,calc(100vw - 32px));padding:24px;border:1px solid var(--line);border-radius:14px;background:#0b0d16;color:var(--ink)}.confirm-dialog::backdrop{background:rgba(0,0,0,.72)}.confirm-dialog h2{overflow-wrap:anywhere}.confirm-dialog p{margin:0;white-space:pre-line}.confirm-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:8px}.confirm-actions .danger{background:#e11d48;color:#fff}.confirm-actions button:focus-visible{outline:2px solid #fff;outline-offset:2px}
     .form-actions{display:flex;flex-wrap:wrap;align-items:center;gap:0 10px}.draft-status{margin:14px 0 0;color:var(--muted);font-size:.85rem}.draft-status.error{color:#fda4af}.side h2{margin-bottom:6px}
     [hidden]{display:none!important}@media(max-width:560px){.top{align-items:flex-start}.post-row{align-items:flex-start}.post-meta{max-width:240px}.hero{padding-top:24px}}
   </style>
@@ -104,6 +105,11 @@ permalink: /admin.html
       <footer class="foot">글은 GitHub 저장소의 <code>_posts</code>에 저장됩니다. 사이트 반영까지 잠시 걸릴 수 있습니다.</footer>
     </main>
   </div>
+  <dialog id="confirm-dialog" class="confirm-dialog" aria-labelledby="confirm-title" aria-describedby="confirm-message">
+    <h2 id="confirm-title"></h2>
+    <p id="confirm-message"></p>
+    <div class="confirm-actions"><button id="confirm-cancel" class="secondary" type="button" autofocus>취소</button><button id="confirm-ok" type="button"></button></div>
+  </dialog>
   <dialog id="preview-dialog" class="preview-dialog" aria-label="글 미리보기">
     <div class="preview-bar"><strong>미리보기</strong><button id="preview-wide" class="tool" type="button" aria-pressed="true">PC</button><button id="preview-phone" class="tool" type="button" aria-pressed="false">휴대폰</button><button id="preview-close" class="secondary" type="button">닫기</button></div>
     <iframe id="preview-frame" title="실제 글 페이지 모양" sandbox="allow-same-origin allow-popups"></iframe>
@@ -130,6 +136,7 @@ permalink: /admin.html
   const DRAFTS_KEY = "gmrtor-drafts";
   let draftKey = "";
   let draftTimer = 0;
+  let draftFailed = false;
   const byId = (id) => document.getElementById(id);
   const loginPanel = byId("login-panel");
   const editor = byId("editor");
@@ -150,10 +157,39 @@ permalink: /admin.html
     return src.startsWith("/assets/posts/") ? "https://raw.githubusercontent.com/" + REPO + "/" + BRANCH + src : src;
   }
 
+  // 되돌리기 어렵거나 공개되는 동작 앞에 한 번 더 묻습니다. 처음 선택은 늘 ‘취소’입니다.
+  function confirmAction({title, message, action, danger}) {
+    const dialog = byId("confirm-dialog");
+    if (dialog.open) return Promise.resolve(false);
+    byId("confirm-title").textContent = title;
+    byId("confirm-message").textContent = message;
+    byId("confirm-ok").textContent = action;
+    byId("confirm-ok").classList.toggle("danger", Boolean(danger));
+    return new Promise((resolve) => {
+      dialog.returnValue = "";
+      dialog.addEventListener("close", () => resolve(dialog.returnValue === "ok"), {once:true});
+      dialog.showModal();
+      byId("confirm-cancel").focus();
+    });
+  }
+  byId("confirm-cancel").addEventListener("click", () => byId("confirm-dialog").close(""));
+  byId("confirm-ok").addEventListener("click", () => byId("confirm-dialog").close("ok"));
+
+  // 쓰던 글을 두고 다른 글로 넘어가기 전에 임시저장하고 확인을 받습니다.
+  async function confirmLeaving(title, action) {
+    flushDraft();
+    if (!hasDraftContent(readForm())) return true;
+    saveDraft();
+    return confirmAction({title, action, danger:draftFailed, message:draftFailed
+      ? "지금 쓰던 글을 임시저장하지 못했습니다. 계속하면 쓰던 내용이 사라집니다."
+      : "지금 쓰던 글은 임시저장해 두었습니다. ‘임시저장한 글’ 목록에서 이어 쓸 수 있습니다."});
+  }
+
   const bodyEditor = createBodyEditor(byId("body-editor"), {
     resolve:resolveImage,
     onChange:() => scheduleDraft(),
     onPhotoAdded:() => saveDraft(),
+    confirmRemove:() => confirmAction({title:"이 사진을 글에서 뺄까요?", message:"사진과 사진 설명이 글에서 빠집니다.", action:"사진 삭제", danger:true}),
     onStatus:(message, isError) => setStatus("write-status", message, isError)
   });
   byId("photo-button").addEventListener("click", () => byId("photo-files").click());
@@ -428,8 +464,8 @@ permalink: /admin.html
       edit.type = "button";
       edit.className = "edit";
       edit.textContent = "수정";
-      edit.addEventListener("click", () => {
-        if (busy) return;
+      edit.addEventListener("click", async () => {
+        if (busy || !await confirmLeaving("‘" + post.title + "’ 글을 수정할까요?", "수정하기")) return;
         const key = "edit:" + post.path;
         if (readDrafts()[key]) openDraft(key);
         else { editPost(post); renderDrafts(); }
@@ -492,6 +528,7 @@ permalink: /admin.html
     draftTimer = 0;
     const form = readForm();
     const drafts = readDrafts();
+    draftFailed = false;
     if (!hasDraftContent(form)) {
       if (draftKey && drafts[draftKey]) { delete drafts[draftKey]; writeDrafts(drafts); renderDrafts(); }
       setDraftStatus("임시저장할 내용이 없습니다.");
@@ -501,7 +538,8 @@ permalink: /admin.html
     const previous = drafts[draftKey];
     drafts[draftKey] = {...form, savedAt:new Date().toISOString(), path:editingPost ? editingPost.path : "", sha:editingPost ? (previous && previous.sha) || editingPost.sha : ""};
     if (writeDrafts(drafts)) setDraftStatus("임시저장됨 · " + new Date().toLocaleTimeString("ko-KR"));
-    else setDraftStatus("임시저장하지 못했습니다. 브라우저의 저장 공간이나 시크릿 모드인지 확인해 주세요.", true);
+    else draftFailed = true;
+    if (draftFailed) setDraftStatus("임시저장하지 못했습니다. 브라우저의 저장 공간이나 시크릿 모드인지 확인해 주세요.", true);
     renderDrafts();
   }
 
@@ -540,15 +578,21 @@ permalink: /admin.html
         resume.type = "button";
         resume.className = "edit";
         resume.textContent = "이어 쓰기";
-        resume.addEventListener("click", () => { if (!busy) openDraft(key); });
+        resume.addEventListener("click", async () => {
+          if (busy || !await confirmLeaving("‘" + heading.textContent + "’을(를) 열까요?", "열기")) return;
+          openDraft(key);
+        });
         actions.append(resume);
       }
       const remove = document.createElement("button");
       remove.type = "button";
       remove.className = "delete";
       remove.textContent = "삭제";
-      remove.addEventListener("click", () => {
-        if (busy || !window.confirm("‘" + heading.textContent + "’ 임시저장을 지울까요?")) return;
+      remove.addEventListener("click", async () => {
+        if (busy) return;
+        const confirmed = await confirmAction({title:"‘" + heading.textContent + "’ 임시저장을 지울까요?", action:"임시저장 삭제", danger:true,
+          message:(key === draftKey ? "지금 쓰고 있는 내용도 함께 지워집니다. " : "") + "지운 임시저장은 되돌릴 수 없습니다." + (draft.path ? " 이미 올린 글은 그대로 남습니다." : "")});
+        if (!confirmed) return;
         if (key === draftKey) resetEditor();
         removeDraft(key);
       });
@@ -683,10 +727,14 @@ permalink: /admin.html
     }
     const isEditing = Boolean(editingPost);
     const targetPost = editingPost;
+    saveDraft();
+    const confirmed = await confirmAction(isEditing
+      ? {title:"올린 글을 수정한 내용으로 바꿀까요?", message:"‘" + targetPost.title + "’ 글이 지금 내용으로 바뀌어 블로그에 공개됩니다.", action:"수정 저장"}
+      : {title:"이 글을 블로그에 올릴까요?", message:"‘" + title + "’ 글이 누구나 볼 수 있게 공개됩니다.", action:"글 올리기"});
+    if (!confirmed || busy || !token) return;
     const slug = title.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "") || "post";
     const time = new Date().toTimeString().slice(0, 8).replace(/:/g, "");
     const path = isEditing ? targetPost.path : "_posts/" + date + "-" + slug + "-" + time + ".md";
-    saveDraft();
     busy = true;
     byId("save-button").disabled = true;
     byId("post-form").inert = true;
@@ -747,7 +795,8 @@ permalink: /admin.html
 
   async function deletePost(post) {
     if (busy || !token) return;
-    if (!window.confirm("‘" + post.title + "’ 글을 저장소에서 삭제할까요?")) return;
+    const confirmed = await confirmAction({title:"‘" + post.title + "’ 글을 삭제할까요?", message:"블로그에서 글이 사라지고, 다른 글에서 쓰지 않는 사진도 함께 지워집니다. 이 화면에서는 되돌릴 수 없습니다.", action:"글 삭제", danger:true});
+    if (!confirmed || busy || !token) return;
     busy = true;
     setStatus("list-status", "글을 삭제하고 있습니다.");
     try {
@@ -780,11 +829,11 @@ permalink: /admin.html
   byId("login-button").addEventListener("click", verify);
   tokenInput.addEventListener("keydown", (event) => { if (event.key === "Enter") verify(); });
   byId("post-form").addEventListener("submit", createPost);
-  byId("cancel-edit").addEventListener("click", () => {
+  byId("cancel-edit").addEventListener("click", async () => {
     if (busy) return;
     flushDraft();
+    if (!await confirmAction({title:"수정을 취소할까요?", message:"수정하던 내용과 이 글의 임시저장이 지워집니다. 이미 올린 글은 그대로 남습니다.", action:"수정 취소하기", danger:true})) return;
     const key = draftKey;
-    if (key && readDrafts()[key] && !window.confirm("수정하던 내용과 임시저장을 지울까요?")) return;
     resetEditor();
     removeDraft(key);
     setStatus("write-status", "수정을 취소했습니다.");
@@ -792,9 +841,8 @@ permalink: /admin.html
   byId("post-form").addEventListener("input", scheduleDraft);
   byId("post-form").addEventListener("change", scheduleDraft);
   byId("draft-button").addEventListener("click", saveDraft);
-  byId("new-post").addEventListener("click", () => {
-    if (busy) return;
-    flushDraft();
+  byId("new-post").addEventListener("click", async () => {
+    if (busy || !await confirmLeaving("새 글을 쓸까요?", "새 글 쓰기")) return;
     resetEditor();
     renderDrafts();
     setStatus("write-status", "");
@@ -805,7 +853,18 @@ permalink: /admin.html
   });
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flushDraft(); });
   window.addEventListener("pagehide", flushDraft);
-  byId("logout-button").addEventListener("click", logout);
+  byId("logout-button").addEventListener("click", async () => {
+    if (busy) return;
+    flushDraft();
+    if (await confirmAction({title:"로그아웃할까요?", danger:draftFailed, action:"로그아웃", message:draftFailed
+      ? "지금 쓰던 글을 임시저장하지 못했습니다. 로그아웃하면 쓰던 내용이 사라집니다."
+      : "다시 글을 쓰려면 토큰을 다시 입력해야 합니다. 임시저장한 글은 이 브라우저에 남습니다."})) logout();
+  });
+  // 저장 중이거나 임시저장에 실패했을 때만 창을 닫기 전에 브라우저가 한 번 더 묻습니다.
+  window.addEventListener("beforeunload", (event) => {
+    flushDraft();
+    if (busy || (token && draftFailed)) event.preventDefault();
+  });
 })();
 </script>
 </body>
