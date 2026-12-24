@@ -13,7 +13,7 @@ layout: null
   <link rel="stylesheet" href="/assets/site.css?v={{ site.time | date: '%s' }}">
 </head>
 <body>
-<div class="wrap narrow">
+<div class="wrap">
   {% assign category = page.categories | first %}
   {% assign label = category %}
   {% case category %}{% when "development" %}{% assign label = "개발" %}{% when "ctf-wargame" %}{% assign label = "CTF/Wargame" %}{% when "bug-bounty" %}{% assign label = "Bug Bounty" %}{% when "tech-writing" %}{% assign label = "블로그/기술문서" %}{% when "papers" %}{% assign label = "논문/컨퍼런스" %}{% when "activities" %}{% assign label = "공모전/자격증" %}{% endcase %}
@@ -22,8 +22,10 @@ layout: null
     <div class="meta"><a class="category" href="/categories.html?category={{ category }}">{{ label }}</a><time datetime="{{ page.date | date: "%Y-%m-%d" }}">{{ page.date | date: "%Y.%m.%d" }}</time></div>
     <h1>{{ page.title | escape }}</h1>
     {% if page.description %}<p class="lede">{{ page.description | escape }}</p>{% endif %}
+    <div class="article-body">
     <details class="toc" id="toc" hidden><summary>목차</summary><ol></ol></details>
     <article class="content">{{ content }}</article>
+    </div>
     {% if page.previous or page.next %}<nav class="neighbors" aria-label="이전 글과 다음 글">
       {% if page.previous %}<a href="{{ page.previous.url | relative_url }}"><span>← 이전 글</span>{{ page.previous.title | escape }}</a>{% endif %}
       {% if page.next %}<a class="next" href="{{ page.next.url | relative_url }}"><span>다음 글 →</span>{{ page.next.title | escape }}</a>{% endif %}
@@ -50,6 +52,9 @@ layout: null
       list.appendChild(li);
     });
     toc.hidden = false;
+    toc.parentNode.classList.add('has-toc');
+    // 넓은 화면에서는 옆에 고정되므로 펼쳐 둡니다.
+    toc.open = matchMedia('(min-width: 1000px)').matches;
   }
 
   // 코드 블록에 언어 이름과 복사 버튼을 붙입니다.

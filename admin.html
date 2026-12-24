@@ -9,12 +9,16 @@
   <style>
     :root{color-scheme:dark;--ink:#edf2ff;--muted:#a7b2ca;--paper:#000;--card:#080a12;--line:#272d42;--blue:#38bdf8;--purple:#a78bfa;--danger:#fb7185}
     *{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font-family:Inter,Pretendard,"Noto Sans KR",system-ui,sans-serif;line-height:1.65}
-    a{color:inherit;text-decoration:none}.wrap{width:min(880px,calc(100% - 32px));margin:auto}.top{display:flex;justify-content:space-between;align-items:center;padding:22px 0;border-bottom:1px solid var(--line)}.brand{font:800 1rem ui-monospace,monospace;letter-spacing:.06em}.back{color:var(--purple);font-size:.9rem;font-weight:700}
+    a{color:inherit;text-decoration:none}.wrap{width:calc(100% - 2*clamp(16px,4vw,80px));margin:auto}.top{display:flex;justify-content:space-between;align-items:center;padding:22px 0;border-bottom:1px solid var(--line)}.brand{font:800 1rem ui-monospace,monospace;letter-spacing:.06em}.back{color:var(--purple);font-size:.9rem;font-weight:700}
     .hero{padding:30px 0 18px}.kicker{color:var(--purple);font:700 .76rem ui-monospace,monospace;letter-spacing:.13em;text-transform:uppercase}.hero h1{margin:8px 0;font-size:clamp(2rem,6vw,3rem);line-height:1.15}.hero p{margin:0;color:var(--muted)}
     .panel{margin:18px 0 30px;padding:clamp(20px,4vw,30px);border:1px solid var(--line);border-radius:14px;background:var(--card)}h2{margin:0 0 10px;font-size:1.25rem}p{color:var(--muted)}.guide{padding:15px 17px;border-left:3px solid var(--blue);background:#080d17;font-size:.9rem}.guide ol{margin:8px 0 0;padding-left:20px}.guide a{color:#7dd3fc;text-decoration:underline;text-underline-offset:3px}.small{font-size:.82rem;color:var(--muted)}
     label{display:block;margin:16px 0 6px;font-weight:700;font-size:.9rem}input,select,textarea{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:8px;background:#030408;color:var(--ink);font:inherit}input:focus,select:focus,textarea:focus{outline:2px solid #7c6fe0;outline-offset:1px}textarea{min-height:220px;resize:vertical}button,.button{display:inline-flex;justify-content:center;align-items:center;gap:8px;margin-top:14px;padding:10px 15px;border:0;border-radius:8px;background:linear-gradient(110deg,var(--blue),var(--purple));color:#111322;font:inherit;font-weight:800;font-size:.9rem;cursor:pointer}button:disabled{opacity:.55;cursor:wait}.secondary{background:#121626;color:var(--ink);border:1px solid var(--line)}.delete{margin:0;padding:7px 10px;background:#241018;color:#fecdd3;border:1px solid #51222f;font-size:.8rem}
     .toolbar{display:flex;flex-wrap:wrap;gap:7px;margin:8px 0;padding:10px;border:1px solid var(--line);border-radius:9px;background:#05070d}.tool{margin:0;padding:7px 10px;background:#121626;color:var(--ink);border:1px solid var(--line);font-size:.82rem}.tool:hover{border-color:var(--purple);color:#d9ccff}.editor-hint{margin:6px 0;color:var(--muted);font-size:.8rem}.preview{min-height:220px;padding:14px;border:1px solid var(--line);border-radius:8px;background:#030408;overflow-wrap:anywhere}.preview h2,.preview h3{margin:1em 0 .45em}.preview p{margin:.6em 0}.preview blockquote{margin:1em 0;padding:.2em 1em;border-left:3px solid var(--purple);background:#0a0b14;color:#cbd5e1}.preview pre{padding:12px;border-radius:8px;background:#11131d;overflow:auto}.preview code{font-family:ui-monospace,monospace;color:#c4b5fd}.preview a{color:#7dd3fc;text-decoration:underline}.preview table{border-collapse:collapse;width:100%}.preview th,.preview td{border:1px solid var(--line);padding:7px;text-align:left}.preview hr{border:0;border-top:1px solid var(--line)}
     .status{min-height:1.5em;margin:10px 0 0;color:#a5e1ff;font-size:.9rem}.error{color:#fda4af}.post-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 0;border-top:1px solid var(--line)}.post-row h3{margin:0;font-size:1rem}.post-meta{margin:3px 0 0;color:var(--muted);font-size:.8rem}.post-dates{margin:4px 0 0;color:#8793ad;font-size:.76rem;line-height:1.5}.sort-control{max-width:340px}.sort-control label{margin-top:12px}.empty{padding:16px;border:1px dashed var(--line);border-radius:8px;color:var(--muted)}.row-actions{display:flex;align-items:center;gap:8px;flex-shrink:0}.edit{margin:0;padding:7px 10px;background:#101927;color:#bae6fd;border:1px solid #25455c;font-size:.8rem}.foot{margin:34px 0;padding:18px 0;border-top:1px solid var(--line);color:var(--muted);font-size:.82rem}
+    .fields{display:grid;grid-template-columns:minmax(0,1fr);gap:0 16px}textarea,.preview{min-height:max(320px,58vh)}
+    @media(min-width:800px){.fields{grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr)}}
+    @media(min-width:1200px){#editor{display:grid;grid-template-columns:minmax(0,1fr) clamp(360px,27vw,560px);gap:20px;align-items:start}#editor .panel{margin-bottom:0}#editor .post-row{align-items:flex-start;flex-direction:column;gap:10px}.sort-control{max-width:none}}
+    @media(min-width:1500px){html{font-size:17.5px}}@media(min-width:2200px){html{font-size:21px}}
     [hidden]{display:none!important}@media(max-width:560px){.top{align-items:flex-start}.post-row{align-items:flex-start}.post-meta{max-width:240px}.hero{padding-top:24px}}
   </style>
 </head>
@@ -45,12 +49,14 @@
         <section class="panel" aria-labelledby="write-title">
           <h2 id="write-title">새 글 작성</h2>
           <form id="post-form">
-            <label for="title">제목</label><input id="title" name="title" maxlength="120" required>
-            <label for="category">카테고리</label>
+            <div class="fields">
+            <div><label for="title">제목</label><input id="title" name="title" maxlength="120" required></div>
+            <div><label for="category">카테고리</label>
             <select id="category" name="category" required>
               <option value="development">개발</option><option value="ctf-wargame">CTF/Wargame</option><option value="bug-bounty">Bug Bounty</option><option value="tech-writing">블로그/기술문서</option><option value="papers">논문/컨퍼런스</option><option value="activities">공모전/자격증</option>
-            </select>
-            <label for="date">작성 날짜</label><input id="date" name="date" type="date" required>
+            </select></div>
+            <div><label for="date">작성 날짜</label><input id="date" name="date" type="date" required></div>
+            </div>
             <label for="description">짧은 소개</label><input id="description" name="description" maxlength="180" placeholder="목록에 표시할 한 줄 소개">
             <label for="body">글 내용</label>
             <div class="toolbar" role="toolbar" aria-label="글 서식 도구">
