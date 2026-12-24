@@ -2,9 +2,10 @@
 layout: null
 ---
 <!doctype html>
-<html lang="ko">
+<html lang="ko" data-live>
 <head>
   <meta charset="utf-8">
+  <meta name="build" content="{{ site.time | date: '%s' }}">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="김찬수의 개발과 보안 학습 기록">
   <meta name="theme-color" content="#000000">
@@ -78,5 +79,6 @@ layout: null
 
     <footer class="site-foot">© 2026 김찬수 · 배움의 과정을 기록합니다.</footer>
   </div>
+<script src="/assets/fresh.js?v={{ site.time | date: '%s' }}"></script>
 </body>
 </html>

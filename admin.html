@@ -6,6 +6,7 @@ permalink: /admin.html
 <html lang="ko">
 <head>
   <meta charset="utf-8">
+  <meta name="build" content="{{ site.time | date: '%s' }}">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#000000">
   <meta name="description" content="GMRTOR 블로그 글 관리">
@@ -32,6 +33,7 @@ permalink: /admin.html
     .photo-rail{display:none;position:absolute;inset:-54px 0 0;z-index:4;pointer-events:none}.photo.selected .photo-rail{display:block}.resizing .photo.selected .photo-rail,.photo.dragging .photo-rail{visibility:hidden}.photo-tools{position:sticky;top:10px;display:flex;flex-wrap:wrap;justify-content:center;gap:6px;width:fit-content;margin:0 auto;padding:6px;border:1px solid var(--line);border-radius:10px;background:#0b0d16;box-shadow:0 6px 20px rgba(0,0,0,.6);pointer-events:auto;cursor:default}.photo-tools .photo-delete{color:#fecdd3;border-color:#51222f}
     .photo-caption{display:block;width:min(100%,560px);margin:10px auto 0;padding:6px 10px;border-color:transparent;background:none;text-align:center;font-size:.9rem;color:var(--muted)}.photo:not(.selected) .photo-caption{pointer-events:none}.photo:not(.selected) .photo-caption::placeholder{color:transparent}.photo.selected .photo-caption{border-color:var(--line)}.photo-missing{margin:0;padding:26px;border:1px dashed var(--danger);border-radius:8px;color:#fda4af;font-size:.9rem}
     .body-editor.all-selected .text-block{background:#33296b;border-radius:4px}.body-editor.all-selected .text-block::selection{background:transparent}.body-editor.all-selected .photo-frame{outline:2px solid var(--purple)}.body-editor.all-selected .photo-frame::after{content:"";position:absolute;inset:0;border-radius:8px;background:rgba(124,92,246,.38)}
+    .publish-note{position:fixed;right:24px;bottom:24px;z-index:40;max-width:calc(100vw - 48px);padding:12px 16px;border:1px solid #4b3b7a;border-radius:10px;background:#121626;color:var(--ink);font-size:.92rem;box-shadow:0 6px 20px rgba(0,0,0,.6)}.publish-note a{color:#c4b5fd;font-weight:700}
     .drop-marker{position:absolute;left:10px;right:10px;height:3px;margin-top:-1px;border-radius:3px;background:var(--purple);pointer-events:none}.undo-bar{margin:8px 0 0;font-size:.88rem}.tool.photo-add{border-color:var(--purple);color:#d9ccff}
     .preview-dialog{width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:#000;color:var(--ink)}.preview-dialog[open]{display:flex;flex-direction:column}.preview-bar{display:flex;align-items:center;gap:8px;padding:10px 16px;border-bottom:1px solid var(--line);background:#0a0c15}.preview-bar strong{margin-right:auto}.preview-bar button{margin:0}.preview-bar .tool[aria-pressed=true]{border-color:var(--purple);color:#d9ccff}.preview-dialog iframe{flex:1;width:100%;min-height:0;margin:0 auto;border:0;background:#000}.preview-dialog.phone iframe{width:min(390px,100%);border:solid var(--line);border-width:0 1px}
     html:has(dialog[open]){overflow:hidden}html:has(.confirm-dialog[open]){scrollbar-gutter:stable}
@@ -131,6 +133,7 @@ permalink: /admin.html
     <iframe id="preview-frame" title="실제 글 페이지 모양" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"></iframe>
   </dialog>
 <script src="/assets/vendor/marked.umd.js"></script>
+<div id="publish-note" class="publish-note" role="status" hidden></div>
 <script src="/assets/post.js?v={{ site.time | date: '%s' }}"></script>
 <script src="/assets/admin-editor.js?v={{ site.time | date: '%s' }}"></script>
 <script>
@@ -1014,10 +1017,11 @@ permalink: /admin.html
         const sha = await existed(path);
         if (sha) images.push({path, sha}); else missing++;
       }
-      await commitFiles("Restore post: " + item.title, {path:item.path, sha:await existed(item.path), mustBeNew:true}, images, [], () => {});
+      const restored = await commitFiles("Restore post: " + item.title, {path:item.path, sha:await existed(item.path), mustBeNew:true}, images, [], () => {});
+      watchPublish({path:item.path, category:""}, commitDate(restored), true);
       deletedPosts = deletedPosts.filter((entry) => entry !== item);
       renderTrash();
-      setStatus("trash-status", missing ? "글을 되살렸지만 사진 " + missing + "장은 찾지 못했습니다." : "글을 되살렸습니다. 배포가 끝나면 블로그에 다시 나타납니다.", Boolean(missing));
+      setStatus("trash-status", missing ? "글을 되살렸지만 사진 " + missing + "장은 찾지 못했습니다." : "글을 되살렸습니다.", Boolean(missing));
       await loadPosts(true);
     } catch (error) {
       setStatus("trash-status", error.message || "글을 되살리지 못했습니다.", true);
@@ -1228,12 +1232,15 @@ permalink: /admin.html
     const base = (await request(git + "/commits/" + head, token)).tree.sha;
     const entry = (path, sha) => ({path, mode:"100644", type:"blob", sha});
     const tree = removed.map((path) => entry(path, null));
-    for (let i = 0; i < images.length; i++) {
-      if (images[i].sha) { tree.push(entry(images[i].path, images[i].sha)); continue; }
-      onProgress("사진을 올리고 있습니다. (" + (i + 1) + "/" + images.length + ")");
-      const blob = await request(git + "/blobs", token, {method:"POST", body:{content:await blobToBase64(images[i].blob), encoding:"base64"}});
-      tree.push(entry(images[i].path, blob.sha));
-    }
+    let uploaded = 0;
+    const upload = async (image) => {
+      if (image.sha) return entry(image.path, image.sha);
+      const blob = await request(git + "/blobs", token, {method:"POST", body:{content:await blobToBase64(image.blob), encoding:"base64"}});
+      onProgress("사진을 올리고 있습니다. (" + (++uploaded) + "/" + images.length + ")");
+      return entry(image.path, blob.sha);
+    };
+    if (images.some((image) => !image.sha)) onProgress("사진을 올리고 있습니다.");
+    for (let i = 0; i < images.length; i += 4) tree.push(...await Promise.all(images.slice(i, i + 4).map(upload)));
     let postSha = post.sha || null;
     if (post.text !== undefined) postSha = (await request(git + "/blobs", token, {method:"POST", body:{content:post.text, encoding:"utf-8"}})).sha;
     tree.push(entry(post.path, postSha));
@@ -1242,6 +1249,52 @@ permalink: /admin.html
     const commit = await request(git + "/commits", token, {method:"POST", body:{message, tree:newTree.sha, parents:[head]}});
     await request(git + "/refs/heads/" + BRANCH, token, {method:"PATCH", body:{sha:commit.sha, force:false}});
     return {content:{name:post.path.split("/").pop(), sha:postSha}, commit};
+  }
+
+  function commitDate(saved) {
+    const commit = saved && saved.commit;
+    return commit && ((commit.committer && commit.committer.date) || (commit.author && commit.author.date)) || new Date().toISOString();
+  }
+
+  // 배포가 끝나 실제 블로그에 보일 때까지 확인하고, 이 브라우저에 저장된 예전 페이지도 새로 받습니다.
+  let publishWatch = 0;
+  async function watchPublish(post, committedAt, visible) {
+    const watch = ++publishWatch, started = Date.now(), at = Math.floor(new Date(committedAt).getTime() / 1000);
+    try { localStorage.setItem("gmrtor-publishing", JSON.stringify({at})); } catch (_) {}
+    const url = "/posts/" + encodeURIComponent(post.path.replace(/^_posts\/\d+-\d+-\d+-/, "").replace(/\.md$/, "")) + "/";
+    const show = (message, link) => {
+      const node = byId("publish-note");
+      node.hidden = false;
+      node.replaceChildren(message);
+      if (link) {
+        const anchor = document.createElement("a");
+        anchor.href = link;
+        anchor.target = "_blank";
+        anchor.textContent = "글 보기";
+        node.append(" ", anchor);
+      }
+    };
+    const ready = async () => {
+      const home = await fetch("/?t=" + Date.now(), {cache:"no-store"});
+      const build = Number(((await home.text()).match(/<meta name="build" content="(\d+)"/) || [])[1]) || 0;
+      if (build < at) return false;
+      const page = await fetch(url + "?t=" + Date.now(), {cache:"no-store"});
+      return visible ? page.ok : page.status === 404;
+    };
+    while (watch === publishWatch) {
+      const seconds = Math.round((Date.now() - started) / 1000);
+      if (seconds > 300) { show("저장은 됐지만 블로그 반영이 평소보다 늦어지고 있습니다. 잠시 후 블로그에서 확인해 주세요."); return; }
+      show("블로그에 반영하고 있습니다. 보통 1분쯤 걸립니다. (" + seconds + "초)");
+      if (seconds >= 15 && await ready().catch(() => false)) {
+        if (watch !== publishWatch) return;
+        const pages = ["/", url, ...Object.keys(CATEGORIES).map((name) => "/categories.html?category=" + name)];
+        await Promise.all(pages.map((page) => fetch(page, {cache:"reload"}).catch(() => {})));
+        show(visible ? "블로그에 반영됐습니다." : "블로그에서 글이 사라졌습니다.", visible ? url : "");
+        setTimeout(() => { if (watch === publishWatch) byId("publish-note").hidden = true; }, 60000);
+        return;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+    }
   }
 
   async function createPost(event) {
@@ -1296,7 +1349,7 @@ permalink: /admin.html
             method:"PUT",
             body:{message, content:encodeBase64(frontMatter), branch:BRANCH, ...(isEditing ? {sha:targetPost.sha} : {})}
           });
-      const committedAt = saved && saved.commit && ((saved.commit.committer && saved.commit.committer.date) || (saved.commit.author && saved.commit.author.date)) || new Date().toISOString();
+      const committedAt = commitDate(saved);
       const updatedPost = {
         ...(isEditing ? targetPost : {}),
         name:(saved && saved.content && saved.content.name) || (isEditing ? targetPost.name : path.split("/").pop()),
@@ -1313,7 +1366,8 @@ permalink: /admin.html
       const publishedDraft = draftKey;
       resetEditor();
       removeDraft(publishedDraft);
-      setStatus("write-status", isEditing ? "수정 내용을 저장했습니다. 등록된 글 목록은 바로 갱신했고, 공개 페이지는 Pages 배포 후 반영됩니다." : "글을 저장했습니다. 등록된 글 목록은 바로 갱신했고, 공개 페이지는 Pages 배포 후 나타납니다.");
+      setStatus("write-status", isEditing ? "수정 내용을 저장했습니다." : "글을 저장했습니다.");
+      watchPublish(updatedPost, committedAt, true);
       await loadPosts(true);
     } catch (error) {
       setStatus("write-status", error.message || "글을 저장하지 못했습니다.", true);
@@ -1335,6 +1389,7 @@ permalink: /admin.html
       const unused = await unusedImages(post, "");
       const removed = unused.length ? await commitFiles(message, {path:post.path, expectedSha:post.sha}, [], unused, () => {})
         : await request(apiContentsPath(post.path, false), token, {method:"DELETE", body:{message, sha:post.sha, branch:BRANCH}});
+      watchPublish(post, commitDate(removed), false);
       const parent = removed && removed.commit && removed.commit.parents && removed.commit.parents[0];
       if (parent && post.markdown) deletedPosts = [deletedPost(post.path, post.markdown, parent.sha, new Date().toISOString()), ...deletedPosts.filter((item) => item.path !== post.path)];
       loadedPosts = loadedPosts.filter((item) => item.path !== post.path);
@@ -1421,5 +1476,6 @@ permalink: /admin.html
   restoreLogin();
 })();
 </script>
+<script src="/assets/fresh.js?v={{ site.time | date: '%s' }}"></script>
 </body>
 </html>
