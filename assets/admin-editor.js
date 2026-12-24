@@ -313,6 +313,10 @@ function createBodyEditor(root, options) {
       event.preventDefault();
       event.stopPropagation();
       stepHistory(key === "y" || event.shiftKey ? 1 : -1);
+    } else if (command && key === "c" && isPhoto(event.target)) {
+      const src = photos.get(event.target).src;
+      event.preventDefault();
+      copyWithPhotos(document, {photos:[() => options.resolve(src)]});
     } else if (command && key === "a" && !inCaption && blocks().some(isPhoto)) {
       event.preventDefault();
       event.stopPropagation();
@@ -343,7 +347,10 @@ function createBodyEditor(root, options) {
   for (const type of ["copy", "cut"]) root.addEventListener(type, (event) => {
     if (!allFrom) return;
     event.preventDefault();
-    event.clipboardData.setData("text/plain", getValue());
+    const text = getValue();
+    event.clipboardData.setData("text/plain", text);
+    const sources = blocks().filter(isPhoto).map((node) => photos.get(node).src);
+    if (sources.length) copyWithPhotos(document, {text, photos:sources.map((src) => () => options.resolve(src))});
     if (type === "cut") deleteAll();
   });
   for (const type of ["pointerdown", "focusin"]) document.addEventListener(type, (event) => {
@@ -484,6 +491,7 @@ function createBodyEditor(root, options) {
       });
       return handle;
     });
+    button("복사", "이 사진만 복사하기", () => copyWithPhotos(document, {photos:[() => options.resolve(photo.src)]}));
     button("원본 크기", "사진을 원래 크기로 되돌리기", () => setSize(""));
     button("↑ 위로", "한 문단 위로 옮기기", () => shift(figure, -1));
     button("↓ 아래로", "한 문단 아래로 옮기기", () => shift(figure, 1));
