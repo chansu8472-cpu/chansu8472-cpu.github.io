@@ -100,6 +100,12 @@ a{color:inherit;text-decoration:none}
 .content h1,.content h2,.content h3,.content h4{color:var(--ink);line-height:1.4;letter-spacing:-.025em;scroll-margin-top:24px}
 .content h1{margin:1.8em 0 .7em;font-size:1.7rem}
 .content h2{margin:2.2em 0 .7em;font-size:1.42rem}
+.content h2.part{margin:3.4em 0 .9em;padding-top:1.6em;border-top:1px solid var(--line);font-size:1.6rem}
+.content h2.part::before{content:attr(data-date) " 이어 쓴 글";display:block;margin-bottom:.5em;color:var(--violet-soft);font:.85rem var(--mono);letter-spacing:0}
+.comments{margin-top:64px;padding-top:32px;border-top:1px solid var(--line)}
+.comments h2{margin:0 0 6px;font-size:1.25rem}
+.comments p{margin:0 0 20px;color:var(--muted);font-size:.9rem}
+.post .continued{color:var(--violet-soft);font-size:.83rem;font-weight:400;letter-spacing:0;white-space:nowrap}
 .content h3{margin:1.8em 0 .5em;color:var(--violet-soft);font-size:1.16rem}
 .content p{margin:1em 0}
 .content a{color:var(--sky);text-decoration:underline;text-decoration-color:#33617a;text-underline-offset:4px}

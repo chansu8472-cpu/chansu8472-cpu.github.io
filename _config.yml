@@ -4,6 +4,13 @@ url: https://chansu8472-cpu.github.io
 markdown: kramdown
 permalink: /posts/:title/
 
+# 댓글(giscus). category_id 를 채우면 글마다 댓글창이 나타납니다.
+giscus:
+  repo: chansu8472-cpu/chansu8472-cpu.github.io
+  repo_id: R_kgDOVXvUNA
+  category: Announcements
+  category_id:
+
 defaults:
   - scope:
       path: ""

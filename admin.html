@@ -34,6 +34,7 @@ permalink: /admin.html
     .photo-caption{display:block;width:min(100%,560px);margin:10px auto 0;padding:6px 10px;border-color:transparent;background:none;text-align:center;font-size:.9rem;color:var(--muted)}.photo:not(.selected) .photo-caption{pointer-events:none}.photo:not(.selected) .photo-caption::placeholder{color:transparent}.photo.selected .photo-caption{border-color:var(--line)}.photo-missing{margin:0;padding:26px;border:1px dashed var(--danger);border-radius:8px;color:#fda4af;font-size:.9rem}
     .body-editor.all-selected .text-block{background:#33296b;border-radius:4px}.body-editor.all-selected .text-block::selection{background:transparent}.body-editor.all-selected .photo-frame{outline:2px solid var(--purple)}.body-editor.all-selected .photo-frame::after{content:"";position:absolute;inset:0;border-radius:8px;background:rgba(124,92,246,.38)}
     .publish-note{position:fixed;right:24px;bottom:24px;z-index:40;max-width:calc(100vw - 48px);padding:12px 16px;border:1px solid #4b3b7a;border-radius:10px;background:#121626;color:var(--ink);font-size:.92rem;box-shadow:0 6px 20px rgba(0,0,0,.6)}.publish-note a{color:#c4b5fd;font-weight:700}
+    .continue-note{margin:0 0 18px;padding:12px 16px;border:1px solid #4b3b7a;border-radius:9px;background:#121024;color:#e4dcff;font-size:.95rem}.continuing .new-only{display:none}
     .drop-marker{position:absolute;left:10px;right:10px;height:3px;margin-top:-1px;border-radius:3px;background:var(--purple);pointer-events:none}.undo-bar{margin:8px 0 0;font-size:.88rem}.tool.photo-add{border-color:var(--purple);color:#d9ccff}
     .preview-dialog{width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:#000;color:var(--ink)}.preview-dialog[open]{display:flex;flex-direction:column}.preview-bar{display:flex;align-items:center;gap:8px;padding:10px 16px;border-bottom:1px solid var(--line);background:#0a0c15}.preview-bar strong{margin-right:auto}.preview-bar button{margin:0}.preview-bar .tool[aria-pressed=true]{border-color:var(--purple);color:#d9ccff}.preview-dialog iframe{flex:1;width:100%;min-height:0;margin:0 auto;border:0;background:#000}.preview-dialog.phone iframe{width:min(390px,100%);border:solid var(--line);border-width:0 1px}
     html:has(dialog[open]){overflow:hidden}html:has(.confirm-dialog[open]){scrollbar-gutter:stable}
@@ -70,15 +71,16 @@ permalink: /admin.html
         <section class="panel" aria-labelledby="write-title">
           <h2 id="write-title">새 글 작성</h2>
           <form id="post-form">
+            <p id="continue-note" class="continue-note" hidden></p>
             <div class="fields">
-            <div><label for="title">제목</label><input id="title" name="title" maxlength="120" required></div>
-            <div><label for="category">카테고리</label>
+            <div><label for="title" id="title-label">제목</label><input id="title" name="title" maxlength="120" required></div>
+            <div class="new-only"><label for="category">카테고리</label>
             <select id="category" name="category" required>
               <option value="development">개발</option><option value="ctf-wargame">CTF/Wargame</option><option value="bug-bounty">Bug Bounty</option><option value="tech-writing">블로그/기술문서</option><option value="papers">논문/컨퍼런스</option><option value="activities">공모전/자격증</option>
             </select></div>
             <div><label for="date">작성 날짜</label><input id="date" name="date" type="date" required></div>
             </div>
-            <label for="description">짧은 소개</label><input id="description" name="description" maxlength="180" placeholder="목록에 표시할 한 줄 소개">
+            <div class="new-only"><label for="description">짧은 소개</label><input id="description" name="description" maxlength="180" placeholder="목록에 표시할 한 줄 소개"></div>
             <label id="body-label">글 내용</label>
             <div class="toolbar" role="toolbar" aria-label="글 서식 도구">
               <button id="photo-button" class="tool photo-add" type="button">사진</button><button class="tool" type="button" data-wrap="**" aria-label="굵게"><strong>B</strong> 굵게</button><button class="tool" type="button" data-wrap="*" aria-label="기울임"><em>I</em> 기울임</button><button class="tool" type="button" data-wrap="~~" aria-label="취소선"><s>S</s> 취소선</button><button class="tool" type="button" data-wrap="`" aria-label="인라인 코드">코드</button><button class="tool" type="button" data-prefix="## " aria-label="큰 제목">제목</button><button class="tool" type="button" data-prefix="### " aria-label="작은 제목">소제목</button><button class="tool" type="button" data-prefix="> " aria-label="인용">인용</button><button class="tool" type="button" data-prefix="- " aria-label="글머리 목록">• 목록</button><button class="tool" type="button" data-prefix="1. " aria-label="번호 목록">번호 목록</button><button class="tool" type="button" data-insert="[링크 이름](https://example.com)" aria-label="링크 삽입">링크</button><button class="tool" type="button" data-insert="```&#10;코드 입력&#10;```" aria-label="코드 블록">코드 블록</button><button class="tool" type="button" data-insert="| 항목 | 내용 |&#10;| --- | --- |&#10;| 예시 | 입력 |" aria-label="표 삽입">표</button><button class="tool" type="button" data-insert="&#10;---&#10;" aria-label="구분선 삽입">구분선</button>
@@ -157,6 +159,7 @@ permalink: /admin.html
   };
   let busy = false;
   let editingPost = null;
+  let continuingPost = null; // 이 글 아래에 이어 쓰는 중
   let loadedPosts = [];
   let postsLoaded = false;
   const DRAFTS_KEY = "gmrtor-drafts";
@@ -254,7 +257,9 @@ permalink: /admin.html
     });
   });
   async function showPreview() {
-    const form = readForm();
+    let form = readForm();
+    if (continuingPost) form = {...form, title:continuingPost.title, category:continuingPost.category, date:continuingPost.date, description:continuingPost.description || "",
+      body:getPostBody(continuingPost.markdown) + "\n\n" + partHeading(form.title.trim() || "제목 없는 글", form.date || localDate()) + "\n\n" + form.body};
     const frame = byId("preview-frame");
     const html = await previewDocument({...form, title:form.title.trim(), description:form.description.trim(), category:CATEGORIES[form.category] || ""}, resolveImage);
     frame.onload = () => {
@@ -515,7 +520,7 @@ permalink: /admin.html
       meta.textContent = categoryName;
       const dates = document.createElement("p");
       dates.className = "post-dates";
-      dates.textContent = "처음 작성 " + formatTimestamp(post.createdAt, post.date) + " · 마지막 수정 " + formatTimestamp(post.updatedAt, post.date);
+      dates.textContent = "처음 작성 " + formatTimestamp(post.createdAt, post.date) + " · 마지막 수정 " + formatTimestamp(post.updatedAt, post.date) + (partDates(post.markdown || "").length ? " · 이어 쓴 글 " + partDates(post.markdown).length + "개" : "");
       text.append(heading, meta, dates);
       const actions = document.createElement("div");
       actions.className = "row-actions";
@@ -529,12 +534,22 @@ permalink: /admin.html
         if (readDrafts()[key]) openDraft(key);
         else { editPost(post); renderDrafts(); }
       });
+      const add = document.createElement("button");
+      add.type = "button";
+      add.className = "edit";
+      add.textContent = "아래에 이어 쓰기";
+      add.addEventListener("click", async () => {
+        if (busy || !await confirmLeaving("‘" + post.title + "’ 글에 이어 쓸까요?", "이어 쓰기")) return;
+        const key = "add:" + post.path;
+        if (readDrafts()[key]) openDraft(key);
+        else { continuePost(post); renderDrafts(); }
+      });
       const remove = document.createElement("button");
       remove.type = "button";
       remove.className = "delete";
       remove.textContent = "삭제";
       remove.addEventListener("click", () => deletePost(post));
-      actions.append(edit, remove);
+      actions.append(edit, add, remove);
       row.append(text, actions);
       container.append(row);
     }
@@ -598,11 +613,11 @@ permalink: /admin.html
       setDraftStatus("임시저장할 내용이 없습니다.");
       return;
     }
-    if (!draftKey) draftKey = editingPost ? "edit:" + editingPost.path : "new:" + Date.now();
+    if (!draftKey) draftKey = editingPost ? "edit:" + editingPost.path : continuingPost ? "add:" + continuingPost.path : "new:" + Date.now();
     const previous = drafts[draftKey];
     // 불러오기만 하고 고치지 않은 글을 새로 쓴 것으로 보지 않습니다.
     if (previous && sameDraft(previous, form)) { setDraftStatus("임시저장됨 · " + formatTimestamp(previous.savedAt)); return; }
-    drafts[draftKey] = {...form, savedAt:new Date().toISOString(), path:editingPost ? editingPost.path : "", sha:editingPost ? (previous && previous.sha) || editingPost.sha : ""};
+    drafts[draftKey] = {...form, savedAt:new Date().toISOString(), path:(editingPost || continuingPost || {path:""}).path, ...(continuingPost ? {part:true} : {}), sha:editingPost ? (previous && previous.sha) || editingPost.sha : ""};
     const trash = readDraftTrash();
     if (trash.some((item) => item.key === draftKey && item.auto)) { dropDraftTrash(trash.filter((item) => item.key === draftKey && item.auto).map((item) => item.id)); }
     if (writeDrafts(drafts)) setDraftStatus("임시저장됨 · " + new Date().toLocaleTimeString("ko-KR"));
@@ -1096,7 +1111,7 @@ permalink: /admin.html
       heading.textContent = (draft.title || "").trim() || "제목 없는 글";
       const meta = document.createElement("p");
       meta.className = "post-meta";
-      meta.textContent = (draft.path ? "올린 글 수정" : "새 글") + " · " + formatTimestamp(draft.savedAt) + (key === draftKey ? " · 지금 쓰는 중" : "");
+      meta.textContent = (draft.part && draft.path ? "이어 쓰는 글" : draft.path ? "올린 글 수정" : "새 글") + " · " + formatTimestamp(draft.savedAt) + (key === draftKey ? " · 지금 쓰는 중" : "");
       text.append(heading, meta);
       const actions = document.createElement("div");
       actions.className = "row-actions";
@@ -1139,7 +1154,8 @@ permalink: /admin.html
     if (draft.path) {
       if (!postsLoaded) { setStatus("write-status", "글 목록을 불러온 뒤에 이어 쓸 수 있습니다. 잠시 후 다시 눌러 주세요.", true); return; }
       const post = loadedPosts.find((item) => item.path === draft.path);
-      if (post) {
+      if (post && draft.part) continuePost(post);
+      else if (post) {
         editPost(post);
         if (draft.sha && post.sha !== draft.sha) message = "임시저장한 뒤에 올린 글이 바뀌었습니다. 지금 저장하면 임시저장한 내용으로 덮어씁니다.";
       } else {
@@ -1157,7 +1173,7 @@ permalink: /admin.html
   }
 
   function resumeLatestDraft() {
-    if (!token || editingPost || draftKey || draftTimer || hasDraftContent(readForm())) return;
+    if (!token || editingPost || continuingPost || draftKey || draftTimer || hasDraftContent(readForm())) return;
     const latest = Object.entries(readDrafts()).sort((a, b) => (b[1].savedAt || "").localeCompare(a[1].savedAt || ""))[0];
     if (latest) openDraft(latest[0]);
   }
@@ -1168,12 +1184,42 @@ permalink: /admin.html
     draftKey = "";
     setDraftStatus("쓰는 동안 자동으로 임시저장됩니다.");
     editingPost = null;
+    continuingPost = null;
+    byId("post-form").classList.remove("continuing");
+    byId("continue-note").hidden = true;
+    byId("title-label").textContent = "제목";
     byId("post-form").reset();
     byId("write-title").textContent = "새 글 작성";
     byId("save-button").textContent = "글 저장";
     byId("cancel-edit").hidden = true;
+    byId("cancel-edit").textContent = "수정 취소";
     byId("date").value = localDate();
     bodyEditor.setValue("");
+  }
+
+  // 이어 쓴 글은 원래 글 파일 끝에 "## 제목 + 날짜 표시"로 붙습니다. 날짜 표시는 {: .part data-date="2026-12-25"} 입니다.
+  const partDates = (body) => {
+    const fences = fenceRanges(body);
+    return Array.from(body.matchAll(/^\{: \.part data-date="(\d{4}-\d{2}-\d{2})"\}[ \t]*$/gm)).filter((match) => !fences.some(([from, to]) => match.index >= from && match.index < to)).map((match) => match[1]);
+  };
+  const latestPart = (body) => partDates(body).sort().pop() || "";
+  const partHeading = (title, date) => "## " + title.replace(/([\\`*_{}\[\]<>~$|])/g, "\\$1").replace(/#+$/, (marks) => marks.replace(/#/g, "\\#")) + "\n{: .part data-date=\"" + date + "\"}";
+
+  function continuePost(post) {
+    flushDraft();
+    resetEditor();
+    continuingPost = post;
+    byId("post-form").classList.add("continuing");
+    byId("write-title").textContent = "글 이어 쓰기";
+    byId("continue-note").hidden = false;
+    byId("continue-note").textContent = "‘" + post.title + "’ 글 맨 아래에 이어집니다. 새로 쓸 내용만 적어 주세요.";
+    byId("title-label").textContent = "이어 쓰는 글의 제목";
+    byId("save-button").textContent = "아래에 이어 올리기";
+    byId("cancel-edit").hidden = false;
+    byId("cancel-edit").textContent = "이어 쓰기 취소";
+    byId("category").value = post.category || "development";
+    setStatus("write-status", "");
+    byId("write-title").scrollIntoView({behavior:"smooth",block:"start"});
   }
 
   function editPost(post) {
@@ -1300,19 +1346,22 @@ permalink: /admin.html
   async function createPost(event) {
     event.preventDefault();
     if (busy || !token) return;
-    const title = byId("title").value.trim();
-    const category = byId("category").value;
-    const date = byId("date").value;
-    const description = byId("description").value.trim();
+    const part = continuingPost ? {title:byId("title").value.trim(), date:byId("date").value} : null;
+    const title = part ? continuingPost.title : byId("title").value.trim();
+    const category = part ? continuingPost.category : byId("category").value;
+    const date = part ? continuingPost.date : byId("date").value;
+    const description = part ? continuingPost.description : byId("description").value.trim();
     let body = bodyEditor.getValue().trim();
-    if (!title || !date || !body || !CATEGORIES[category]) {
+    if (!title || !date || !body || (part ? !part.title || !part.date : !CATEGORIES[category])) {
       setStatus("write-status", "제목, 날짜, 카테고리, 글 내용을 모두 확인해 주세요.", true);
       return;
     }
-    const isEditing = Boolean(editingPost);
-    const targetPost = editingPost;
+    const isEditing = Boolean(editingPost || continuingPost);
+    const targetPost = editingPost || continuingPost;
     saveDraft();
-    const confirmed = await confirmAction(isEditing
+    const confirmed = await confirmAction(part
+      ? {title:"‘" + title + "’ 글 아래에 올릴까요?", message:"‘" + part.title + "’ 내용이 원래 글 맨 아래에 붙어 누구나 볼 수 있게 공개됩니다.", action:"아래에 이어 올리기"}
+      : isEditing
       ? {title:"올린 글을 수정한 내용으로 바꿀까요?", message:"‘" + targetPost.title + "’ 글이 지금 내용으로 바뀌어 블로그에 공개됩니다.", action:"수정 저장"}
       : {title:"이 글을 블로그에 올릴까요?", message:"‘" + title + "’ 글이 누구나 볼 수 있게 공개됩니다.", action:"글 올리기"});
     if (!confirmed || busy || !token) return;
@@ -1328,14 +1377,16 @@ permalink: /admin.html
       for (const id of draftImageIds(body)) {
         const image = await draftImages.get(id);
         if (!image) throw new Error("불러올 수 없는 사진이 있습니다. 그 사진을 삭제하고 다시 넣은 뒤 저장해 주세요.");
-        const imagePath = "assets/posts/" + date.replace(/-/g, "") + "-" + id + "." + image.extension;
+        const imagePath = "assets/posts/" + (part ? part.date : date).replace(/-/g, "") + "-" + id + "." + image.extension;
         images.push({path:imagePath, blob:image.blob});
         body = body.split("draft-image:" + id).join("/" + imagePath);
       }
-      const frontMatter = isEditing
+      if (part) body = getPostBody(targetPost.markdown) + "\n\n" + partHeading(part.title, part.date) + "\n\n" + body;
+      const frontMatter = part ? updateFrontMatter(targetPost.markdown, {continued:latestPart(body)}, body)
+        : isEditing
         ? updateFrontMatter(targetPost.markdown, {
             layout:"post", title:quoteYaml(title), date:date + " 12:00:00 +0900",
-            categories:"[" + category + "]", description:description ? quoteYaml(description) : ""
+            categories:"[" + category + "]", description:description ? quoteYaml(description) : "", continued:latestPart(body)
           }, body)
         : [
             "---", "layout: post", "title: " + quoteYaml(title), "date: " + date + " 12:00:00 +0900",
@@ -1366,7 +1417,7 @@ permalink: /admin.html
       const publishedDraft = draftKey;
       resetEditor();
       removeDraft(publishedDraft);
-      setStatus("write-status", isEditing ? "수정 내용을 저장했습니다." : "글을 저장했습니다.");
+      setStatus("write-status", part ? "원래 글 아래에 이어 올렸습니다." : isEditing ? "수정 내용을 저장했습니다." : "글을 저장했습니다.");
       watchPublish(updatedPost, committedAt, true);
       await loadPosts(true);
     } catch (error) {
@@ -1440,11 +1491,11 @@ permalink: /admin.html
   byId("cancel-edit").addEventListener("click", async () => {
     if (busy) return;
     flushDraft();
-    if (!await confirmAction({title:"수정을 취소할까요?", message:"이미 올린 글은 그대로 남습니다. 수정하던 내용은 14일 동안 보관함에서 되살릴 수 있습니다.", action:"수정 취소하기", danger:true})) return;
+    if (!await confirmAction({title:continuingPost ? "이어 쓰기를 취소할까요?" : "수정을 취소할까요?", message:"이미 올린 글은 그대로 남습니다. " + (continuingPost ? "이어 쓰던" : "수정하던") + " 내용은 14일 동안 보관함에서 되살릴 수 있습니다.", action:continuingPost ? "이어 쓰기 취소하기" : "수정 취소하기", danger:true})) return;
     if (!trashDraft(draftKey)) return;
     resetEditor();
     renderDrafts();
-    setStatus("write-status", "수정을 취소했습니다.");
+    setStatus("write-status", "취소했습니다.");
   });
   byId("post-form").addEventListener("input", scheduleDraft);
   byId("post-form").addEventListener("change", scheduleDraft);

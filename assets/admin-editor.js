@@ -779,7 +779,11 @@ function createBodyEditor(root, options) {
 async function previewDocument(post, resolve) {
   const escape = (value) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   const pieces = await Promise.all(parseBody(post.body).map(async (part) => {
-    if (typeof part === "string") return part;
+    if (typeof part === "string") {
+      const fences = fenceRanges(part);
+      return part.replace(/^## (.+)\n\{: \.part data-date="(\d{4}-\d{2}-\d{2})"\}[ \t]*$/gm, (all, title, date, at) =>
+        fences.some(([from, to]) => at >= from && at < to) ? all : '\n<h2 class="part" data-date="' + date + '">' + marked.parseInline(title) + "</h2>\n");
+    }
     const url = await resolve(part.src), size = part.size ? ' style="--w:' + part.size + '"' : "";
     const image = (extra) => '<img src="' + escape(url) + '" alt="' + escape(part.caption) + '"' + extra + ">";
     return part.caption && part.shown ? "<figure" + size + ">" + image("") + "<figcaption>" + escape(part.caption) + "</figcaption></figure>" : "<p>" + image(size) + "</p>";
