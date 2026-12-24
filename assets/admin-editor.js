@@ -26,6 +26,32 @@ function fenceRanges(text) {
   return ranges;
 }
 
+/* 블로그를 만드는 kramdown은 | 가 든 줄을 모두 표로 바꾸고, 앞에 빈 줄이 없는 표는 표로 보지 않습니다.
+   올릴 때 구분선(|---|)이 있는 것만 표로 나오게 맞추고, 고칠 때는 원래 쓴 모습으로 되돌립니다. */
+function mapPlainLines(body, change) {
+  const fences = fenceRanges(body), lines = body.split("\n"), result = [];
+  const divider = /^ {0,3}\|?[ \t]*:?-+:?[ \t]*(\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;
+  let offset = 0, table = false;
+  lines.forEach((line, index) => {
+    const inFence = fences.some(([from, to]) => offset >= from && offset < to);
+    offset += line.length + 1;
+    const next = lines[index + 1] || "";
+    if (inFence || !line.trim()) table = false;
+    const starts = !inFence && !table && line.includes("|") && next.includes("|") && divider.test(next);
+    if (starts) table = true;
+    if (table && !line.includes("|")) table = false;
+    result.push(...change(line, {plain:!inFence && !table && !/^\s*</.test(line), starts, before:result[result.length - 1] || ""}));
+  });
+  return result.join("\n");
+}
+// `코드` 안은 그대로 두고 바깥 글자만 바꿉니다.
+const outsideCode = (line, change) => line.split(/((`+)(?!`)[^\n]*?[^`]\2(?!`))/).filter((_, index) => index % 3 !== 2).map((piece, index) => index % 2 ? piece : change(piece)).join("");
+const bodyForSite = (body) => mapPlainLines(body, (line, {plain, starts, before}) => [
+  ...(starts && before.trim() ? [""] : []),
+  plain ? outsideCode(line, (text) => text.replace(/\\[\s\S]|\|/g, (found) => found === "|" ? "\\|" : found)) : line
+]);
+const bodyForEditor = (body) => mapPlainLines(body, (line, {plain}) => [plain ? outsideCode(line, (text) => text.replace(/\\([\s\S])/g, (found, char) => char === "|" ? "|" : found)) : line]);
+
 function parsePhotoLine(line) {
   const match = line.match(/^!\[((?:\\.|[^\]\\])*)\]\((draft-image:[a-z0-9]+|\/[^\s()]+|https?:\/\/[^\s()]+)\)(?:\{:\s*(standalone)?\s*(?:\.w-(33|50|75)|style="--w:(\d{1,3})")?\s*\})?\s*$/);
   if (!match) return null;
@@ -796,5 +822,5 @@ async function previewDocument(post, resolve) {
     + '<main class="article"><div class="meta"><span class="category">' + category + "</span><time>" + escape(post.date.replace(/-/g, ".")) + "</time></div>"
     + "<h1>" + escape(post.title || "제목 없는 글") + "</h1>" + (post.description ? '<p class="lede">' + escape(post.description) + "</p>" : "")
     + '<div class="article-body"><details class="toc" id="toc" hidden><summary>목차</summary><ol></ol></details>'
-    + '<article class="content">' + marked.parse(pieces.join("\n\n"), {gfm:true}) + "</article></div></main></div></body></html>";
+    + '<article class="content">' + marked.parse(pieces.join("\n\n"), {gfm:true, breaks:true}) + "</article></div></main></div></body></html>";
 }

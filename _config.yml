@@ -2,6 +2,11 @@ title: 김찬수 | Field Notes
 description: 김찬수의 개발과 보안 학습 기록
 url: https://chansu8472-cpu.github.io
 markdown: kramdown
+kramdown:
+  # 쓴 대로 줄을 바꾸고, 명령어의 따옴표와 -- 를 다른 글자로 바꾸지 않습니다.
+  hard_wrap: true
+  smart_quotes: ["39", "39", "34", "34"]
+  typographic_symbols: {hellip: "...", mdash: "---", ndash: "--", laquo: "<<", raquo: ">>", laquo_space: "<< ", raquo_space: " >>"}
 permalink: /posts/:title/
 
 # 댓글(giscus). category_id 를 채우면 글마다 댓글창이 나타납니다.

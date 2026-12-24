@@ -594,7 +594,7 @@ permalink: /admin.html
     if (!editingPost) return Boolean(form.title.trim() || form.description.trim() || form.body.trim());
     return form.title !== (getFrontMatterValue(editingPost.markdown, "title") || editingPost.title)
       || form.category !== (editingPost.category || "development") || form.date !== editingPost.date
-      || form.description !== editingPost.description || form.body !== normalizeBody(getPostBody(editingPost.markdown));
+      || form.description !== editingPost.description || form.body !== normalizeBody(bodyForEditor(getPostBody(editingPost.markdown)));
   }
 
   function saveDraft() {
@@ -1233,7 +1233,7 @@ permalink: /admin.html
     byId("category").value = post.category || "development";
     byId("date").value = post.date;
     byId("description").value = post.description;
-    bodyEditor.setValue(getPostBody(post.markdown));
+    bodyEditor.setValue(bodyForEditor(getPostBody(post.markdown)));
     setStatus("write-status", "글 내용을 수정한 뒤 ‘수정 저장’을 눌러주세요.");
     byId("write-title").scrollIntoView({behavior:"smooth",block:"start"});
   }
@@ -1382,6 +1382,7 @@ permalink: /admin.html
         body = body.split("draft-image:" + id).join("/" + imagePath);
       }
       if (part) body = getPostBody(targetPost.markdown) + "\n\n" + partHeading(part.title, part.date) + "\n\n" + body;
+      body = bodyForSite(body);
       const frontMatter = part ? updateFrontMatter(targetPost.markdown, {continued:latestPart(body)}, body)
         : isEditing
         ? updateFrontMatter(targetPost.markdown, {
