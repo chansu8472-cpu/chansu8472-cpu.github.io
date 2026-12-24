@@ -1,0 +1,496 @@
+/* 글 관리 페이지의 본문 편집기입니다.
+   본문은 Markdown 그대로 보관하고, 한 줄을 차지하는 사진만 실제 사진으로 보여 줍니다.
+   올리기 전 사진은 "draft-image:<id>" 주소로 적고 이 브라우저(IndexedDB)에만 보관합니다. */
+"use strict";
+
+const DRAFT_IMAGE = /draft-image:([a-z0-9]+)/g;
+const PHOTO_SIZES = [["33", "작게"], ["50", "보통"], ["75", "크게"], ["", "원본 크기"]];
+
+/* ---------- Markdown ---------- */
+
+// 코드 블록(```)의 [시작, 끝] 위치
+function fenceRanges(text) {
+  const ranges = [];
+  let open = null, offset = 0;
+  for (const line of text.split("\n")) {
+    const mark = line.match(/^ {0,3}(`{3,}|~{3,})(.*)$/);
+    if (mark && !open) open = {start:offset, char:mark[1][0], size:mark[1].length};
+    else if (mark && open && mark[1][0] === open.char && mark[1].length >= open.size && !mark[2].trim()) {
+      ranges.push([open.start, offset + line.length]);
+      open = null;
+    }
+    offset += line.length + 1;
+  }
+  if (open) ranges.push([open.start, text.length]);
+  return ranges;
+}
+
+function parsePhotoLine(line) {
+  const match = line.match(/^!\[((?:\\.|[^\]\\])*)\]\((draft-image:[a-z0-9]+|\/[^\s()]+|https?:\/\/[^\s()]+)\)(?:\{:\s*(standalone)?\s*(?:\.w-(33|50|75))?\s*\})?\s*$/);
+  if (!match) return null;
+  return {caption:match[1].replace(/\\([\\[\]*_`])/g, "$1").replace(/&lt;/g, "<").replace(/&gt;/g, ">"), src:match[2], size:match[4] || "", shown:Boolean(match[3]) || !match[1]};
+}
+
+function photoLine(photo) {
+  const caption = photo.caption.replace(/\s+/g, " ").trim();
+  const options = [caption && photo.shown ? "standalone" : "", photo.size ? ".w-" + photo.size : ""].filter(Boolean).join(" ");
+  return "![" + caption.replace(/[\\[\]*_`]/g, "\\$&").replace(/</g, "&lt;").replace(/>/g, "&gt;") + "](" + photo.src + ")" + (options ? "{: " + options + "}" : "");
+}
+
+// 본문을 글(문자열)과 사진(객체)으로 나눕니다.
+function parseBody(source) {
+  const text = source.replace(/\r\n?/g, "\n");
+  const fences = fenceRanges(text), parts = [];
+  let buffer = [], offset = 0;
+  for (const line of text.split("\n")) {
+    const start = offset;
+    offset += line.length + 1;
+    const photo = fences.some(([from, to]) => start >= from && start <= to) ? null : parsePhotoLine(line);
+    if (photo) { parts.push(buffer.join("\n"), photo); buffer = []; } else buffer.push(line);
+  }
+  parts.push(buffer.join("\n"));
+  return parts;
+}
+
+const trimLines = (text) => text.replace(/^(?:[ \t]*\n)+/, "").replace(/\s+$/, "");
+
+function joinBody(parts) {
+  if (parts.length === 1) return parts[0];
+  return parts.map((part) => typeof part === "string" ? trimLines(part) : photoLine(part)).filter(Boolean).join("\n\n");
+}
+
+const normalizeBody = (source) => joinBody(parseBody(source));
+const draftImageIds = (source) => [...new Set(Array.from(source.matchAll(DRAFT_IMAGE), (match) => match[1]))];
+
+/* ---------- 올리기 전 사진 보관 ---------- */
+
+const draftImages = (() => {
+  const memory = new Map(), urls = new Map();
+  let opening = null;
+
+  function database() {
+    opening = opening || new Promise((resolve, reject) => {
+      const request = indexedDB.open("gmrtor-draft-images", 1);
+      request.onupgradeneeded = () => request.result.createObjectStore("images", {keyPath:"id"});
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    return opening;
+  }
+
+  async function run(mode, action) {
+    const db = await database();
+    return new Promise((resolve, reject) => {
+      const transaction = db.transaction("images", mode);
+      const request = action(transaction.objectStore("images"));
+      transaction.oncomplete = () => resolve(request && request.result);
+      transaction.onerror = transaction.onabort = () => reject(transaction.error);
+    });
+  }
+
+  return {
+    // kept 가 false 이면 창을 닫을 때 사라집니다.
+    async put(image) {
+      const id = Array.from(crypto.getRandomValues(new Uint8Array(6)), (byte) => byte.toString(16).padStart(2, "0")).join("");
+      const record = {id, blob:image.blob, extension:image.extension, savedAt:Date.now()};
+      memory.set(id, record);
+      try { await run("readwrite", (store) => store.put(record)); return {id, kept:true}; } catch (_) { return {id, kept:false}; }
+    },
+    async get(id) {
+      if (memory.has(id)) return memory.get(id);
+      try {
+        const record = await run("readonly", (store) => store.get(id));
+        if (record) memory.set(id, record);
+        return record || null;
+      } catch (_) { return null; }
+    },
+    async url(id) {
+      if (!urls.has(id)) {
+        const record = await this.get(id);
+        if (!record) return "";
+        if (!urls.has(id)) urls.set(id, URL.createObjectURL(record.blob));
+      }
+      return urls.get(id);
+    },
+    // 어느 임시저장에도 없는 사진을 지웁니다. 다른 창에서 막 넣은 사진은 하루 동안 남겨 둡니다.
+    async clean(usedIds) {
+      try {
+        const records = await run("readonly", (store) => store.getAll());
+        const old = records.filter((record) => !usedIds.has(record.id) && Date.now() - record.savedAt > 86400000);
+        if (old.length) await run("readwrite", (store) => { old.forEach((record) => store.delete(record.id)); });
+      } catch (_) {}
+    }
+  };
+})();
+
+// 사진을 다시 그려 크기를 줄입니다. 촬영 위치 같은 사진 속 정보도 함께 빠집니다.
+async function prepareImage(file) {
+  const name = file.name || "붙여 넣은 사진";
+  if (!/^image\/(jpeg|png|webp|gif|avif|bmp)$/.test(file.type)) throw new Error("‘" + name + "’은(는) 넣을 수 없는 형식입니다. JPG, PNG, GIF, WebP 사진을 사용해 주세요.");
+  if (file.type === "image/gif") {
+    if (file.size > 10 * 1024 * 1024) throw new Error("‘" + name + "’이(가) 너무 큽니다. GIF는 10MB까지 넣을 수 있습니다.");
+    return {blob:file.slice(0, file.size, file.type), extension:"gif"};
+  }
+  let bitmap;
+  try { bitmap = await createImageBitmap(file); } catch (_) { throw new Error("‘" + name + "’을(를) 열 수 없습니다. 파일이 손상되지 않았는지 확인해 주세요."); }
+  const scale = Math.min(1, 2000 / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+  canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+  const context = canvas.getContext("2d");
+  context.imageSmoothingQuality = "high";
+  context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  const encode = (type, quality) => new Promise((resolve) => canvas.toBlob(resolve, type, quality));
+  let blob = file.type === "image/jpeg" ? await encode("image/jpeg", 0.88) : await encode("image/png");
+  if (blob && blob.type === "image/png" && blob.size > 1024 * 1024) {
+    const smaller = await encode("image/webp", 0.92);
+    if (smaller && smaller.size < blob.size) blob = smaller;
+  }
+  if (!blob) throw new Error("‘" + name + "’을(를) 처리하지 못했습니다.");
+  return {blob, extension:{"image/jpeg":"jpg", "image/png":"png", "image/webp":"webp"}[blob.type]};
+}
+
+/* ---------- 편집 화면 ---------- */
+
+function createBodyEditor(root, options) {
+  const photos = new WeakMap();
+  const marker = document.createElement("div");
+  marker.className = "drop-marker";
+  marker.hidden = true;
+  const undoBar = document.createElement("p");
+  undoBar.className = "undo-bar";
+  undoBar.hidden = true;
+  let active = null, dragged = null, undoValue = null;
+
+  const isText = (node) => Boolean(node) && node.tagName === "TEXTAREA";
+  const isPhoto = (node) => Boolean(node) && photos.has(node);
+  const blocks = () => Array.from(root.children).filter((node) => isText(node) || isPhoto(node));
+  const texts = () => blocks().filter(isText);
+
+  function grow(area) {
+    if (CSS.supports("field-sizing", "content")) return;
+    area.style.height = "auto";
+    area.style.height = area.scrollHeight + "px";
+  }
+
+  function changed() {
+    undoBar.hidden = true;
+    options.onChange();
+  }
+
+  function textBlock(value) {
+    const area = document.createElement("textarea");
+    area.className = "text-block";
+    area.rows = 1;
+    area.value = value;
+    area.setAttribute("aria-label", "글 내용");
+    area.addEventListener("focus", () => { active = area; });
+    area.addEventListener("input", () => { grow(area); changed(); });
+    area.addEventListener("keydown", moveBetweenBlocks);
+    area.addEventListener("paste", (event) => {
+      const data = event.clipboardData;
+      const files = Array.from(data.files).filter((file) => file.type.startsWith("image/"));
+      if (!files.length || data.getData("text/plain")) return;
+      event.preventDefault();
+      addFiles(files);
+    });
+    return area;
+  }
+
+  function moveBetweenBlocks(event) {
+    const area = event.currentTarget;
+    if (event.isComposing || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey || area.selectionStart !== area.selectionEnd) return;
+    const list = blocks(), index = list.indexOf(area);
+    const atStart = area.selectionStart === 0, atEnd = area.selectionEnd === area.value.length;
+    let target = null;
+    if (atStart && ["Backspace", "ArrowUp", "ArrowLeft"].includes(event.key)) target = list[index - 1];
+    else if (atEnd && ["Delete", "ArrowDown", "ArrowRight"].includes(event.key)) target = list[index + 1];
+    if (target) { event.preventDefault(); target.focus(); }
+  }
+
+  function photoBlock(photo) {
+    const figure = document.createElement("figure");
+    figure.className = "photo";
+    figure.tabIndex = 0;
+    figure.draggable = true;
+    figure.setAttribute("aria-label", "사진. 지우려면 Delete 키를 누르세요.");
+    photos.set(figure, photo);
+
+    const image = document.createElement("img");
+    image.alt = "";
+    image.draggable = false;
+    const missing = document.createElement("p");
+    missing.className = "photo-missing";
+    missing.hidden = true;
+    missing.textContent = "사진을 불러올 수 없습니다. 삭제하고 다시 넣어 주세요.";
+    image.addEventListener("error", () => { image.hidden = true; missing.hidden = false; });
+    options.resolve(photo.src).then((url) => { if (url) image.src = url; else { image.hidden = true; missing.hidden = false; } });
+
+    const tools = document.createElement("div");
+    tools.className = "photo-tools";
+    const button = (label, title, action) => {
+      const node = document.createElement("button");
+      node.type = "button";
+      node.className = "tool";
+      node.textContent = label;
+      node.title = title;
+      node.addEventListener("click", action);
+      tools.append(node);
+      return node;
+    };
+    const sizes = PHOTO_SIZES.map(([size, label]) => [size, button(label, "사진 크기: " + label, () => { photo.size = size; showSize(); changed(); })]);
+    function showSize() {
+      image.style.width = photo.size ? photo.size + "%" : "";
+      sizes.forEach(([size, node]) => node.setAttribute("aria-pressed", String(size === photo.size)));
+    }
+    showSize();
+    button("↑ 위로", "한 문단 위로 옮기기", () => shift(figure, -1));
+    button("↓ 아래로", "한 문단 아래로 옮기기", () => shift(figure, 1));
+    button("삭제", "사진 빼기", () => removePhoto(figure)).classList.add("photo-delete");
+
+    const caption = document.createElement("input");
+    caption.className = "photo-caption";
+    caption.value = photo.caption;
+    caption.maxLength = 200;
+    caption.placeholder = "사진 설명 (선택)";
+    caption.setAttribute("aria-label", "사진 설명");
+    caption.addEventListener("input", () => { photo.caption = caption.value; photo.shown = true; changed(); });
+    caption.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && !event.isComposing) { event.preventDefault(); figure.nextElementSibling.focus(); }
+    });
+    // 설명 칸에서 글자를 끌어 선택할 때 사진이 끌려가지 않게 합니다.
+    caption.addEventListener("focus", () => { figure.draggable = false; });
+    caption.addEventListener("blur", () => { figure.draggable = true; });
+
+    figure.append(tools, image, missing, caption);
+    figure.addEventListener("keydown", (event) => {
+      if (event.target !== figure) return;
+      const list = blocks(), index = list.indexOf(figure);
+      if (event.key === "Backspace" || event.key === "Delete") { event.preventDefault(); removePhoto(figure); }
+      else if (event.key === "ArrowUp" || event.key === "ArrowLeft") { event.preventDefault(); caret(list[index - 1], Infinity); }
+      else if (event.key === "ArrowDown" || event.key === "ArrowRight" || event.key === "Enter") { event.preventDefault(); caret(list[index + 1], 0); }
+    });
+    figure.addEventListener("dragstart", (event) => {
+      dragged = figure;
+      event.dataTransfer.effectAllowed = "move";
+      event.dataTransfer.setData("application/x-gmrtor-photo", "1");
+      figure.classList.add("dragging");
+    });
+    figure.addEventListener("dragend", () => { dragged = null; marker.hidden = true; figure.classList.remove("dragging"); });
+    return figure;
+  }
+
+  function caret(area, position) {
+    area.focus();
+    const at = Math.min(position, area.value.length);
+    area.setSelectionRange(at, at);
+  }
+
+  // 사진 앞뒤에는 늘 글 칸이 하나씩 있도록 맞춥니다.
+  function tidy() {
+    let node = root.firstElementChild;
+    if (!isText(node)) root.prepend(textBlock(""));
+    for (node = root.firstElementChild; node && (isText(node) || isPhoto(node)); node = node.nextElementSibling) {
+      const next = node.nextElementSibling;
+      if (isText(node) && isText(next)) {
+        const head = trimLines(node.value), tail = trimLines(next.value);
+        const focused = document.activeElement === next, position = next.selectionStart;
+        node.value = [head, tail].filter(Boolean).join("\n\n");
+        if (active === next) active = node;
+        next.remove();
+        if (focused) caret(node, (head && tail ? head.length + 2 : head.length) + position);
+        node = node.previousElementSibling || root.firstElementChild;
+        if (isText(node) && isText(node.nextElementSibling)) continue;
+      } else if (isPhoto(node) && !isText(next)) node.after(textBlock(""));
+    }
+    const list = texts();
+    list.forEach((area) => {
+      area.placeholder = list.length === 1 ? "여기에 글을 작성하세요. 사진은 ‘사진’ 버튼을 누르거나 끌어다 놓거나 Ctrl+V로 넣을 수 있습니다." : "여기에 글 쓰기";
+      area.classList.toggle("only", list.length === 1);
+      grow(area);
+    });
+    if (!active || !active.isConnected) active = list[list.length - 1];
+  }
+
+  // 코드 블록 안이면 그 블록 뒤로 자리를 옮깁니다.
+  function safeOffset(text, offset) {
+    const fence = fenceRanges(text).find(([from, to]) => offset > from && offset < to);
+    return fence ? fence[1] : offset;
+  }
+
+  function place(nodes, area, offset) {
+    const at = safeOffset(area.value, offset);
+    const after = textBlock(trimLines(area.value.slice(at)));
+    area.value = area.value.slice(0, at).replace(/\s+$/, "");
+    area.after(...nodes, after);
+    tidy();
+    return nodes[nodes.length - 1].nextElementSibling;
+  }
+
+  function shift(figure, direction) {
+    const list = blocks(), index = list.indexOf(figure), area = list[index + direction];
+    const text = area.value;
+    if (text.trim()) {
+      const fences = fenceRanges(text);
+      const breaks = Array.from(text.matchAll(/\n[ \t]*\n/g), (match) => match.index).filter((at) => !fences.some(([from, to]) => at > from && at < to));
+      const inside = breaks.filter((at) => text.slice(0, at).trim() && text.slice(at).trim());
+      place([figure], area, direction < 0 ? (inside.length ? inside[inside.length - 1] : 0) : (inside.length ? inside[0] : text.length));
+    } else {
+      const other = list[index + 2 * direction];
+      if (!other) return;
+      if (direction < 0) other.before(figure); else other.after(figure);
+      tidy();
+    }
+    figure.scrollIntoView({block:"nearest"});
+    figure.focus({preventScroll:true});
+    changed();
+  }
+
+  function removePhoto(figure) {
+    const before = getValue(), previous = figure.previousElementSibling;
+    const position = trimLines(previous.value).length;
+    figure.remove();
+    tidy();
+    caret(previous, position);
+    changed();
+    undoValue = before;
+    undoBar.hidden = false;
+  }
+
+  async function addFiles(files, target) {
+    const area = target ? target.area : active;
+    const offset = target ? target.offset : area.selectionEnd;
+    options.onStatus(files.length > 1 ? "사진 " + files.length + "장을 준비하고 있습니다." : "사진을 준비하고 있습니다.");
+    root.inert = true;
+    const added = [], errors = [];
+    let kept = true;
+    for (const file of files) {
+      try {
+        const saved = await draftImages.put(await prepareImage(file));
+        kept = kept && saved.kept;
+        added.push(photoBlock({caption:"", src:"draft-image:" + saved.id, size:"", shown:true}));
+      } catch (error) { errors.push(error.message); }
+    }
+    root.inert = false;
+    if (added.length) {
+      if (area.isConnected) caret(place(added, area, offset), 0);
+      else { root.append(...added); tidy(); }
+      changed();
+      options.onPhotoAdded();
+    }
+    if (errors.length) options.onStatus(errors.join(" "), true);
+    else if (!kept) options.onStatus("사진을 넣었지만 이 브라우저에 보관하지 못했습니다. 창을 닫기 전에 글을 저장해 주세요.", true);
+    else options.onStatus("사진을 넣었습니다. 글을 저장하기 전까지는 공개되지 않습니다.");
+  }
+
+  /* 끌어다 놓기: 가장 가까운 줄의 앞이나 뒤에 넣습니다. */
+  function lineTop(area, offset) {
+    const style = getComputedStyle(area), mirror = document.createElement("div"), end = document.createElement("span");
+    for (const name of ["font", "letterSpacing", "lineHeight", "padding", "border", "boxSizing", "wordBreak", "overflowWrap", "tabSize"]) mirror.style[name] = style[name];
+    Object.assign(mirror.style, {position:"absolute", visibility:"hidden", whiteSpace:"pre-wrap", top:"0", left:"0", width:area.offsetWidth + "px"});
+    end.textContent = "\u200b";
+    mirror.append(area.value.slice(0, offset), end);
+    root.append(mirror);
+    const top = end.offsetTop, height = end.offsetHeight;
+    mirror.remove();
+    return {top:area.offsetTop + top, bottom:area.offsetTop + top + height};
+  }
+
+  function dropTarget(event) {
+    const list = blocks();
+    const node = list.find((item) => event.clientY <= item.getBoundingClientRect().bottom) || list[list.length - 1];
+    if (isPhoto(node)) {
+      const box = node.getBoundingClientRect(), above = event.clientY < box.top + box.height / 2;
+      const area = above ? node.previousElementSibling : node.nextElementSibling;
+      return {area, offset:above ? area.value.length : 0, y:above ? node.offsetTop - 4 : node.offsetTop + node.offsetHeight + 4};
+    }
+    let offset = node.value.length;
+    const box = node.getBoundingClientRect();
+    if (document.caretPositionFromPoint) {
+      const found = document.caretPositionFromPoint(Math.min(Math.max(event.clientX, box.left + 4), box.right - 4), Math.min(Math.max(event.clientY, box.top + 4), box.bottom - 4));
+      if (found && found.offsetNode === node) offset = found.offset;
+    } else offset = event.clientY < box.top + box.height / 2 ? 0 : node.value.length;
+    const start = node.value.lastIndexOf("\n", offset - 1) + 1;
+    const newline = node.value.indexOf("\n", offset), end = newline < 0 ? node.value.length : newline;
+    const startLine = lineTop(node, start), endLine = lineTop(node, end), y = event.clientY - root.getBoundingClientRect().top + root.scrollTop;
+    const before = Math.abs(y - startLine.top) < Math.abs(y - endLine.bottom);
+    const at = safeOffset(node.value, before ? start : end);
+    return {area:node, offset:at, y:at === start && before ? startLine.top : lineTop(node, at).bottom};
+  }
+
+  const carriesFiles = (event) => Array.from(event.dataTransfer.types).includes("Files");
+  root.addEventListener("dragover", (event) => {
+    if (!dragged && !carriesFiles(event)) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = dragged ? "move" : "copy";
+    marker.style.top = dropTarget(event).y + "px";
+    marker.hidden = false;
+  });
+  root.addEventListener("dragleave", (event) => { if (!root.contains(event.relatedTarget)) marker.hidden = true; });
+  root.addEventListener("drop", (event) => {
+    if (!dragged && !carriesFiles(event)) return;
+    event.preventDefault();
+    marker.hidden = true;
+    const target = dropTarget(event);
+    if (dragged) {
+      const figure = dragged;
+      place([figure], target.area, target.offset);
+      figure.focus({preventScroll:true});
+      changed();
+    } else addFiles(Array.from(event.dataTransfer.files), target);
+  });
+  // 편집 칸 밖에 놓은 사진 때문에 페이지가 사진으로 바뀌어 글을 잃지 않게 합니다.
+  for (const type of ["dragover", "drop"]) document.addEventListener(type, (event) => { if (carriesFiles(event)) event.preventDefault(); });
+  root.addEventListener("mousedown", (event) => {
+    if (event.target !== root) return;
+    event.preventDefault();
+    const list = texts();
+    caret(list[list.length - 1], Infinity);
+  });
+
+  const undoButton = document.createElement("button");
+  undoButton.type = "button";
+  undoButton.className = "tool";
+  undoButton.textContent = "되돌리기";
+  undoButton.addEventListener("click", () => { setValue(undoValue); changed(); });
+  undoBar.append("사진을 뺐습니다. ", undoButton);
+  root.after(undoBar);
+
+  function getValue() {
+    return joinBody(blocks().map((node) => isText(node) ? node.value : photos.get(node)));
+  }
+
+  function setValue(source) {
+    active = null;
+    undoBar.hidden = true;
+    root.replaceChildren(...parseBody(source).map((part) => typeof part === "string" ? textBlock(joinBody([part])) : photoBlock(part)), marker);
+    texts().forEach((area, _, list) => { if (list.length > 1) area.value = trimLines(area.value); });
+    tidy();
+  }
+
+  setValue("");
+  return {getValue, setValue, addFiles, activeText:() => active};
+}
+
+/* ---------- 미리보기 ---------- */
+
+// 실제 글 페이지(_layouts/post.html)와 같은 모양의 문서를 만듭니다.
+async function previewDocument(post, resolve) {
+  const escape = (value) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  const pieces = await Promise.all(parseBody(post.body).map(async (part) => {
+    if (typeof part === "string") return part;
+    const url = await resolve(part.src), size = part.size ? ' class="w-' + part.size + '"' : "";
+    const image = (extra) => '<img src="' + escape(url) + '" alt="' + escape(part.caption) + '"' + extra + ">";
+    return part.caption && part.shown ? "<figure" + size + ">" + image("") + "<figcaption>" + escape(part.caption) + "</figcaption></figure>" : "<p>" + image(size) + "</p>";
+  }));
+  const category = escape(post.category);
+  return '<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
+    + '<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.css">'
+    + '<link rel="stylesheet" href="/assets/site.css"><style>.topbar,.meta{pointer-events:none}</style></head><body><div class="wrap">'
+    + '<header class="topbar"><span class="brand">GMRTOR</span><span class="back">← ' + category + " 글 목록</span></header>"
+    + '<main class="article"><div class="meta"><span class="category">' + category + "</span><time>" + escape(post.date.replace(/-/g, ".")) + "</time></div>"
+    + "<h1>" + escape(post.title || "제목 없는 글") + "</h1>" + (post.description ? '<p class="lede">' + escape(post.description) + "</p>" : "")
+    + '<div class="article-body"><details class="toc" id="toc" hidden><summary>목차</summary><ol></ol></details>'
+    + '<article class="content">' + marked.parse(pieces.join("\n\n"), {gfm:true}) + "</article></div></main></div></body></html>";
+}
