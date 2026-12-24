@@ -112,7 +112,7 @@ permalink: /admin.html
   </dialog>
   <dialog id="preview-dialog" class="preview-dialog" aria-label="글 미리보기">
     <div class="preview-bar"><strong>미리보기</strong><button id="preview-wide" class="tool" type="button" aria-pressed="true">PC</button><button id="preview-phone" class="tool" type="button" aria-pressed="false">휴대폰</button><button id="preview-close" class="secondary" type="button">닫기</button></div>
-    <iframe id="preview-frame" title="실제 글 페이지 모양" sandbox="allow-same-origin allow-popups"></iframe>
+    <iframe id="preview-frame" title="실제 글 페이지 모양" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"></iframe>
   </dialog>
 <script src="/assets/vendor/marked.umd.js"></script>
 <script src="/assets/post.js?v={{ site.time | date: '%s' }}"></script>
@@ -227,8 +227,19 @@ permalink: /admin.html
     const frame = byId("preview-frame");
     const html = await previewDocument({...form, title:form.title.trim(), description:form.description.trim(), category:CATEGORIES[form.category] || ""}, resolveImage);
     frame.onload = () => {
-      enhancePost(frame.contentDocument);
-      frame.contentDocument.querySelectorAll(".content a[href]").forEach((link) => { if (!link.getAttribute("href").startsWith("#")) link.target = "_blank"; });
+      const page = frame.contentDocument;
+      enhancePost(page);
+      // 본문 링크는 새 탭으로 엽니다. 미리보기 안에서 열리면 쓰던 글을 벗어난 것처럼 보입니다.
+      page.querySelectorAll("a[href], area[href]").forEach((link) => {
+        if (link.getAttribute("href").startsWith("#")) return;
+        link.setAttribute("href", link.href);
+        link.target = "_blank";
+        link.rel = "noopener";
+      });
+      // srcdoc 문서의 "#제목" 링크는 글 관리 주소를 기준으로 열리므로, 기준을 미리보기 자신으로 바꿉니다.
+      const base = page.createElement("base");
+      base.href = "about:srcdoc";
+      page.head.prepend(base);
     };
     frame.srcdoc = html;
     if (!byId("preview-dialog").open) byId("preview-dialog").showModal();
