@@ -35,13 +35,14 @@ permalink: /admin.html
     .preview-dialog{width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:#000;color:var(--ink)}.preview-dialog[open]{display:flex;flex-direction:column}.preview-bar{display:flex;align-items:center;gap:8px;padding:10px 16px;border-bottom:1px solid var(--line);background:#0a0c15}.preview-bar strong{margin-right:auto}.preview-bar button{margin:0}.preview-bar .tool[aria-pressed=true]{border-color:var(--purple);color:#d9ccff}.preview-dialog iframe{flex:1;width:100%;min-height:0;margin:0 auto;border:0;background:#000}.preview-dialog.phone iframe{width:min(390px,100%);border:solid var(--line);border-width:0 1px}
     html:has(dialog[open]){overflow:hidden}html:has(.confirm-dialog[open]){scrollbar-gutter:stable}
     .confirm-dialog{width:min(440px,calc(100vw - 32px));padding:24px;border:1px solid var(--line);border-radius:14px;background:#0b0d16;color:var(--ink)}.confirm-dialog::backdrop{background:rgba(0,0,0,.72)}.confirm-dialog h2{overflow-wrap:anywhere}.confirm-dialog p{margin:0;white-space:pre-line}.confirm-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:8px}.confirm-actions .danger{background:#e11d48;color:#fff}.confirm-actions button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+    .top-tools{display:flex;align-items:center;gap:16px}.top-tools button{margin:0;padding:7px 13px}#login-panel.restoring>:not(h2):not(.status){display:none}
     .form-actions{display:flex;flex-wrap:wrap;align-items:center;gap:0 10px}.draft-status{margin:14px 0 0;color:var(--muted);font-size:.85rem}.draft-status.error{color:#fda4af}.side h2{margin-bottom:6px}
     [hidden]{display:none!important}@media(max-width:560px){.top{align-items:flex-start}.post-row{align-items:flex-start}.post-meta{max-width:240px}.hero{padding-top:24px}}
   </style>
 </head>
 <body>
   <div class="wrap">
-    <header class="top"><a class="brand" href="/">GMRTOR</a><a class="back" href="/">← 홈으로</a></header>
+    <header class="top"><a class="brand" href="/">GMRTOR</a><div class="top-tools"><a class="back" href="/">← 홈으로</a><button id="logout-button" class="secondary" type="button" hidden>로그아웃</button></div></header>
     <main>
       <section class="hero"><div class="kicker">AUTHOR AREA</div><h1>글 관리</h1><p>GitHub 계정을 확인한 뒤 글을 작성·수정·삭제할 수 있습니다.</p></section>
       <section id="login-panel" class="panel" aria-labelledby="login-title">
@@ -55,7 +56,7 @@ permalink: /admin.html
             <li>만든 토큰을 아래 칸에 붙여 넣고 계정을 확인합니다.</li>
           </ol>
         </div>
-        <p class="small">토큰은 GitHub 계정 확인과 이 저장소의 글 처리에만 사용됩니다. 페이지에 저장하거나 다른 서비스로 보내지 않으며, 로그아웃하거나 페이지를 닫으면 메모리에서 사라집니다. 토큰을 다른 사람과 공유하지 마세요.</p>
+        <p class="small">토큰은 GitHub 계정 확인과 이 저장소의 글 처리에만 사용됩니다. 다른 서비스로 보내지 않습니다. 한 번 입력하면 새로고침하거나 블로그의 다른 페이지에 다녀와도 유지되고, 로그아웃하거나 이 탭을 닫으면 지워집니다. 여럿이 쓰는 컴퓨터에서는 꼭 로그아웃해 주세요. 토큰을 다른 사람과 공유하지 마세요.</p>
         <label for="token">Fine-grained token</label>
         <input id="token" type="password" autocomplete="off" spellcheck="false" placeholder="GitHub token 붙여 넣기">
         <button id="login-button" type="button">계정 확인</button>
@@ -100,7 +101,7 @@ permalink: /admin.html
           <div id="draft-list"></div>
         </section>
         <section class="panel" aria-labelledby="posts-title">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px"><h2 id="posts-title">등록된 글</h2><button id="logout-button" class="secondary" type="button" style="margin:0">로그아웃</button></div>
+          <h2 id="posts-title">등록된 글</h2>
           <p class="small">삭제하면 해당 글 파일이 저장소에서 제거되고, Pages 배포 후 목록에서도 사라집니다.</p>
           <div class="sort-control"><label for="post-sort">정렬 기준</label><select id="post-sort" aria-label="등록된 글 정렬 기준"><option value="updated-desc">최근 수정한 순</option><option value="updated-asc">오래 수정하지 않은 순</option><option value="created-desc">최근 작성한 순</option><option value="created-asc">오래된 작성 순</option><option value="title-asc">제목 가나다순</option><option value="title-desc">제목 역순</option></select></div>
           <p id="list-status" class="status" role="status" aria-live="polite"></p>
@@ -135,6 +136,13 @@ permalink: /admin.html
     "tech-writing":"블로그/기술문서", "papers":"논문/컨퍼런스", "activities":"공모전/자격증"
   };
   let token = "";
+  // 토큰은 이 탭에서만, 탭을 닫을 때까지 보관합니다. 닫은 뒤에도 남는 localStorage 에는 넣지 않습니다.
+  const TOKEN_KEY = "gmrtor-token";
+  const tokenStore = {
+    read() { try { return sessionStorage.getItem(TOKEN_KEY) || ""; } catch (_) { return ""; } },
+    save(value) { try { sessionStorage.setItem(TOKEN_KEY, value); } catch (_) {} },
+    clear() { try { sessionStorage.removeItem(TOKEN_KEY); } catch (_) {} }
+  };
   let busy = false;
   let editingPost = null;
   let loadedPosts = [];
@@ -291,7 +299,7 @@ permalink: /admin.html
       headers,
       body: opts.body ? JSON.stringify(opts.body) : undefined,
       cache:"no-store"
-    });
+    }).catch(() => { throw new Error("GitHub에 연결하지 못했습니다. 인터넷 연결을 확인하고 다시 시도해 주세요."); });
     if (response.status === 204) return null;
     let data = {};
     try { data = await response.json(); } catch (_) {}
@@ -301,7 +309,7 @@ permalink: /admin.html
         : response.status === 404 ? "저장소 또는 글을 찾을 수 없습니다. 토큰의 저장소 범위를 확인해 주세요."
         : response.status === 409 ? "글이 다른 변경으로 갱신되어 저장하지 못했습니다. 목록을 새로고침한 뒤 다시 수정해 주세요."
         : (data.message || "GitHub 요청에 실패했습니다.");
-      throw new Error(message);
+      throw Object.assign(new Error(message), {status:response.status});
     }
     return data;
   }
@@ -389,11 +397,13 @@ permalink: /admin.html
     try {
       const user = await request("/user", candidate);
       if (!user.login || user.login.toLowerCase() !== OWNER.toLowerCase()) {
-        throw new Error("이 블로그의 작성자 GitHub 계정(chansu8472-cpu)으로 만든 토큰을 사용해 주세요.");
+        throw Object.assign(new Error("이 블로그의 작성자 GitHub 계정(chansu8472-cpu)으로 만든 토큰을 사용해 주세요."), {status:401});
       }
       await request("/repos/" + REPO, candidate);
       token = candidate;
+      tokenStore.save(candidate);
       tokenInput.value = "";
+      byId("logout-button").hidden = false;
       loginPanel.hidden = true;
       editor.hidden = false;
       byId("date").value = localDate();
@@ -403,6 +413,8 @@ permalink: /admin.html
       await loadPosts();
       resumeLatestDraft();
     } catch (error) {
+      // 쓸 수 없는 토큰만 지웁니다. 인터넷이 끊긴 것이라면 다시 확인할 수 있게 남겨 둡니다.
+      if (error.status === 401) tokenStore.clear();
       setStatus("login-status", error.message || "계정을 확인하지 못했습니다.", true);
     } finally {
       busy = false;
@@ -840,15 +852,27 @@ permalink: /admin.html
 
   function logout() {
     flushDraft();
+    tokenStore.clear();
     token = "";
+    byId("logout-button").hidden = true;
     postsLoaded = false;
     resetEditor();
     byId("post-list").replaceChildren();
     loadedPosts = [];
     editor.hidden = true;
     loginPanel.hidden = false;
-    setStatus("login-status", "로그아웃했습니다. 토큰은 저장되지 않습니다.");
+    setStatus("login-status", "로그아웃했습니다. 입력했던 토큰을 지웠습니다.");
     tokenInput.focus();
+  }
+
+  async function restoreLogin() {
+    const saved = tokenStore.read();
+    if (!saved) return;
+    loginPanel.classList.add("restoring");
+    tokenInput.value = saved;
+    await verify();
+    loginPanel.classList.remove("restoring");
+    if (!token && !tokenStore.read()) tokenInput.value = "";
   }
 
   byId("login-button").addEventListener("click", verify);
@@ -890,6 +914,7 @@ permalink: /admin.html
     flushDraft();
     if (busy || (token && draftFailed)) event.preventDefault();
   });
+  restoreLogin();
 })();
 </script>
 </body>
