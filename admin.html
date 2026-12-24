@@ -28,6 +28,7 @@ permalink: /admin.html
     .photo{position:relative;margin:4px;padding:10px;border:1px solid transparent;border-radius:10px;text-align:center;cursor:grab}.photo:hover,.photo:focus,.photo:focus-within{border-color:var(--purple);background:#0a0c15;outline:0}.photo.dragging{opacity:.4}.photo img{display:block;max-width:100%;max-height:70vh;margin:0 auto;border-radius:8px;object-fit:contain}.photo-tools{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin-bottom:10px}.photo-tools .tool[aria-pressed=true]{border-color:var(--purple);color:#d9ccff}.photo-tools .photo-delete{color:#fecdd3;border-color:#51222f}.photo-caption{width:min(100%,560px);margin-top:8px;padding:6px 10px;border-color:transparent;background:none;text-align:center;font-size:.9rem;color:var(--muted)}.photo-missing{margin:0;padding:26px;border:1px dashed var(--danger);border-radius:8px;color:#fda4af;font-size:.9rem}
     .drop-marker{position:absolute;left:10px;right:10px;height:3px;margin-top:-1px;border-radius:3px;background:var(--purple);pointer-events:none}.undo-bar{margin:8px 0 0;font-size:.88rem}.tool.photo-add{border-color:var(--purple);color:#d9ccff}
     .preview-dialog{width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:#000;color:var(--ink)}.preview-dialog[open]{display:flex;flex-direction:column}.preview-bar{display:flex;align-items:center;gap:8px;padding:10px 16px;border-bottom:1px solid var(--line);background:#0a0c15}.preview-bar strong{margin-right:auto}.preview-bar button{margin:0}.preview-bar .tool[aria-pressed=true]{border-color:var(--purple);color:#d9ccff}.preview-dialog iframe{flex:1;width:100%;min-height:0;margin:0 auto;border:0;background:#000}.preview-dialog.phone iframe{width:min(390px,100%);border:solid var(--line);border-width:0 1px}
+    html:has(dialog[open]){overflow:hidden}html:has(.confirm-dialog[open]){scrollbar-gutter:stable}
     .confirm-dialog{width:min(440px,calc(100vw - 32px));padding:24px;border:1px solid var(--line);border-radius:14px;background:#0b0d16;color:var(--ink)}.confirm-dialog::backdrop{background:rgba(0,0,0,.72)}.confirm-dialog h2{overflow-wrap:anywhere}.confirm-dialog p{margin:0;white-space:pre-line}.confirm-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:8px}.confirm-actions .danger{background:#e11d48;color:#fff}.confirm-actions button:focus-visible{outline:2px solid #fff;outline-offset:2px}
     .form-actions{display:flex;flex-wrap:wrap;align-items:center;gap:0 10px}.draft-status{margin:14px 0 0;color:var(--muted);font-size:.85rem}.draft-status.error{color:#fda4af}.side h2{margin-bottom:6px}
     [hidden]{display:none!important}@media(max-width:560px){.top{align-items:flex-start}.post-row{align-items:flex-start}.post-meta{max-width:240px}.hero{padding-top:24px}}
@@ -254,6 +255,14 @@ permalink: /admin.html
   byId("preview-button").addEventListener("click", showPreview);
   byId("preview-wide").addEventListener("click", () => setPreviewWidth(false));
   byId("preview-phone").addEventListener("click", () => setPreviewWidth(true));
+  // 위쪽 막대나 휴대폰 너비의 양옆에서 휠을 굴려도 미리보기 글이 움직이게 합니다.
+  byId("preview-dialog").addEventListener("wheel", (event) => {
+    if (event.ctrlKey) return;
+    event.preventDefault();
+    const view = byId("preview-frame").contentWindow;
+    const unit = event.deltaMode === 1 ? 20 : event.deltaMode === 2 ? view.innerHeight : 1;
+    view.scrollBy({top:event.deltaY * unit, behavior:"instant"});
+  }, {passive:false});
   byId("preview-close").addEventListener("click", () => byId("preview-dialog").close());
 
   function setStatus(id, message, isError) {
