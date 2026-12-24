@@ -17,8 +17,9 @@
     .status{min-height:1.5em;margin:10px 0 0;color:#a5e1ff;font-size:.9rem}.error{color:#fda4af}.post-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 0;border-top:1px solid var(--line)}.post-row h3{margin:0;font-size:1rem}.post-meta{margin:3px 0 0;color:var(--muted);font-size:.8rem}.post-dates{margin:4px 0 0;color:#8793ad;font-size:.76rem;line-height:1.5}.sort-control{max-width:340px}.sort-control label{margin-top:12px}.empty{padding:16px;border:1px dashed var(--line);border-radius:8px;color:var(--muted)}.row-actions{display:flex;align-items:center;gap:8px;flex-shrink:0}.edit{margin:0;padding:7px 10px;background:#101927;color:#bae6fd;border:1px solid #25455c;font-size:.8rem}.foot{margin:34px 0;padding:18px 0;border-top:1px solid var(--line);color:var(--muted);font-size:.82rem}
     .fields{display:grid;grid-template-columns:minmax(0,1fr);gap:0 16px}textarea,.preview{min-height:max(320px,58vh)}
     @media(min-width:800px){.fields{grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr)}}
-    @media(min-width:1200px){#editor{display:grid;grid-template-columns:minmax(0,1fr) clamp(360px,27vw,560px);gap:20px;align-items:start}#editor .panel{margin-bottom:0}#editor .post-row{align-items:flex-start;flex-direction:column;gap:10px}.sort-control{max-width:none}}
+    @media(min-width:1200px){#editor{display:grid;grid-template-columns:minmax(0,1fr) clamp(360px,27vw,560px);gap:20px;align-items:start}#editor .panel{margin-bottom:0}#editor .side .panel+.panel{margin-top:20px}#editor .post-row{align-items:flex-start;flex-direction:column;gap:10px}.sort-control{max-width:none}}
     @media(min-width:1500px){html{font-size:17.5px}}@media(min-width:2200px){html{font-size:21px}}
+    .form-actions{display:flex;flex-wrap:wrap;align-items:center;gap:0 10px}.draft-status{margin:14px 0 0;color:var(--muted);font-size:.85rem}.draft-status.error{color:#fda4af}.side h2{margin-bottom:6px}
     [hidden]{display:none!important}@media(max-width:560px){.top{align-items:flex-start}.post-row{align-items:flex-start}.post-meta{max-width:240px}.hero{padding-top:24px}}
   </style>
 </head>
@@ -65,10 +66,21 @@
             <p class="editor-hint">글자를 선택한 뒤 도구를 누르면 선택한 부분에 서식이 적용됩니다. 미리보기에서 게시될 모양을 확인할 수 있어요.</p>
             <textarea id="body" name="body" placeholder="## 배운 내용&#10;&#10;여기에 글을 작성하세요."></textarea>
             <div id="body-preview" class="preview" hidden aria-label="글 미리보기"></div>
-            <button id="save-button" type="submit">글 저장</button>
-            <button id="cancel-edit" class="secondary" type="button" hidden>수정 취소</button>
+            <div class="form-actions">
+              <button id="save-button" type="submit">글 저장</button>
+              <button id="draft-button" class="secondary" type="button">임시저장</button>
+              <button id="new-post" class="secondary" type="button">새 글 쓰기</button>
+              <button id="cancel-edit" class="secondary" type="button" hidden>수정 취소</button>
+              <p id="draft-status" class="draft-status">쓰는 동안 자동으로 임시저장됩니다.</p>
+            </div>
           </form>
           <p id="write-status" class="status" role="status" aria-live="polite"></p>
+        </section>
+        <div class="side">
+        <section class="panel" id="drafts-panel" aria-labelledby="drafts-title" hidden>
+          <h2 id="drafts-title">임시저장한 글</h2>
+          <p class="small">이 브라우저에만 보관되며 블로그에는 공개되지 않습니다. 인터넷 사용 기록에서 사이트 데이터를 지우면 함께 사라집니다.</p>
+          <div id="draft-list"></div>
         </section>
         <section class="panel" aria-labelledby="posts-title">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:12px"><h2 id="posts-title">등록된 글</h2><button id="logout-button" class="secondary" type="button" style="margin:0">로그아웃</button></div>
@@ -77,6 +89,7 @@
           <p id="list-status" class="status" role="status" aria-live="polite"></p>
           <div id="post-list"></div>
         </section>
+        </div>
       </div>
       <footer class="foot">글은 GitHub 저장소의 <code>_posts</code>에 저장됩니다. 사이트 반영까지 잠시 걸릴 수 있습니다.</footer>
     </main>
@@ -96,6 +109,10 @@
   let busy = false;
   let editingPost = null;
   let loadedPosts = [];
+  let postsLoaded = false;
+  const DRAFTS_KEY = "gmrtor-drafts";
+  let draftKey = "";
+  let draftTimer = 0;
   const byId = (id) => document.getElementById(id);
   const loginPanel = byId("login-panel");
   const editor = byId("editor");
@@ -313,7 +330,9 @@
       editor.hidden = false;
       byId("date").value = localDate();
       setStatus("list-status", "계정 확인 완료");
+      renderDrafts();
       await loadPosts();
+      resumeLatestDraft();
     } catch (error) {
       setStatus("login-status", error.message || "계정을 확인하지 못했습니다.", true);
     } finally {
@@ -362,6 +381,7 @@
         return {name:file.name, path:file.path, sha:file.sha, title, category, description, date, markdown, createdAt, updatedAt};
       }));
       loadedPosts = posts;
+      postsLoaded = true;
       renderPosts(loadedPosts);
       setStatus("list-status", posts.length ? "총 " + posts.length + "개의 글" : "아직 작성한 글이 없습니다.");
     } catch (error) {
@@ -400,7 +420,12 @@
       edit.type = "button";
       edit.className = "edit";
       edit.textContent = "수정";
-      edit.addEventListener("click", () => editPost(post));
+      edit.addEventListener("click", () => {
+        if (busy) return;
+        const key = "edit:" + post.path;
+        if (readDrafts()[key]) openDraft(key);
+        else { editPost(post); renderDrafts(); }
+      });
       const remove = document.createElement("button");
       remove.type = "button";
       remove.className = "delete";
@@ -425,7 +450,141 @@
     });
   }
 
+  // 임시저장: 글마다 하나씩 이 브라우저(localStorage)에만 보관합니다.
+  // 저장소가 공개라서 GitHub에는 올리지 않습니다.
+  function readDrafts() {
+    try {
+      const drafts = JSON.parse(localStorage.getItem(DRAFTS_KEY) || "{}");
+      return drafts && typeof drafts === "object" && !Array.isArray(drafts) ? drafts : {};
+    } catch (_) { return {}; }
+  }
+
+  function writeDrafts(drafts) {
+    try { localStorage.setItem(DRAFTS_KEY, JSON.stringify(drafts)); return true; } catch (_) { return false; }
+  }
+
+  function setDraftStatus(message, isError) {
+    byId("draft-status").textContent = message;
+    byId("draft-status").classList.toggle("error", Boolean(isError));
+  }
+
+  function readForm() {
+    return {title:byId("title").value, category:byId("category").value, date:byId("date").value, description:byId("description").value, body:bodyInput.value};
+  }
+
+  function hasDraftContent(form) {
+    if (!editingPost) return Boolean(form.title.trim() || form.description.trim() || form.body.trim());
+    return form.title !== (getFrontMatterValue(editingPost.markdown, "title") || editingPost.title)
+      || form.category !== (editingPost.category || "development") || form.date !== editingPost.date
+      || form.description !== editingPost.description || form.body !== getPostBody(editingPost.markdown);
+  }
+
+  function saveDraft() {
+    clearTimeout(draftTimer);
+    draftTimer = 0;
+    const form = readForm();
+    const drafts = readDrafts();
+    if (!hasDraftContent(form)) {
+      if (draftKey && drafts[draftKey]) { delete drafts[draftKey]; writeDrafts(drafts); renderDrafts(); }
+      setDraftStatus("임시저장할 내용이 없습니다.");
+      return;
+    }
+    if (!draftKey) draftKey = editingPost ? "edit:" + editingPost.path : "new:" + Date.now();
+    const previous = drafts[draftKey];
+    drafts[draftKey] = {...form, savedAt:new Date().toISOString(), path:editingPost ? editingPost.path : "", sha:editingPost ? (previous && previous.sha) || editingPost.sha : ""};
+    if (writeDrafts(drafts)) setDraftStatus("임시저장됨 · " + new Date().toLocaleTimeString("ko-KR"));
+    else setDraftStatus("임시저장하지 못했습니다. 브라우저의 저장 공간이나 시크릿 모드인지 확인해 주세요.", true);
+    renderDrafts();
+  }
+
+  function flushDraft() { if (draftTimer) saveDraft(); }
+
+  function scheduleDraft() {
+    if (!token) return;
+    clearTimeout(draftTimer);
+    draftTimer = setTimeout(saveDraft, 800);
+    setDraftStatus("입력 중…");
+  }
+
+  function removeDraft(key) {
+    const drafts = readDrafts();
+    if (key && drafts[key]) { delete drafts[key]; writeDrafts(drafts); }
+    renderDrafts();
+  }
+
+  function renderDrafts() {
+    const entries = Object.entries(readDrafts()).sort((a, b) => (b[1].savedAt || "").localeCompare(a[1].savedAt || ""));
+    byId("drafts-panel").hidden = !entries.length;
+    byId("draft-list").replaceChildren(...entries.map(([key, draft]) => {
+      const row = document.createElement("article");
+      row.className = "post-row";
+      const text = document.createElement("div");
+      const heading = document.createElement("h3");
+      heading.textContent = (draft.title || "").trim() || "제목 없는 글";
+      const meta = document.createElement("p");
+      meta.className = "post-meta";
+      meta.textContent = (draft.path ? "올린 글 수정" : "새 글") + " · " + formatTimestamp(draft.savedAt) + (key === draftKey ? " · 지금 쓰는 중" : "");
+      text.append(heading, meta);
+      const actions = document.createElement("div");
+      actions.className = "row-actions";
+      if (key !== draftKey) {
+        const resume = document.createElement("button");
+        resume.type = "button";
+        resume.className = "edit";
+        resume.textContent = "이어 쓰기";
+        resume.addEventListener("click", () => { if (!busy) openDraft(key); });
+        actions.append(resume);
+      }
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "delete";
+      remove.textContent = "삭제";
+      remove.addEventListener("click", () => {
+        if (busy || !window.confirm("‘" + heading.textContent + "’ 임시저장을 지울까요?")) return;
+        if (key === draftKey) resetEditor();
+        removeDraft(key);
+      });
+      actions.append(remove);
+      row.append(text, actions);
+      return row;
+    }));
+  }
+
+  function openDraft(key) {
+    flushDraft();
+    const draft = readDrafts()[key];
+    if (!draft) { renderDrafts(); return; }
+    let message = "임시저장한 글을 불러왔습니다. 이어서 작성해 주세요.";
+    if (draft.path) {
+      if (!postsLoaded) { setStatus("write-status", "글 목록을 불러온 뒤에 이어 쓸 수 있습니다. 잠시 후 다시 눌러 주세요.", true); return; }
+      const post = loadedPosts.find((item) => item.path === draft.path);
+      if (post) {
+        editPost(post);
+        if (draft.sha && post.sha !== draft.sha) message = "임시저장한 뒤에 올린 글이 바뀌었습니다. 지금 저장하면 임시저장한 내용으로 덮어씁니다.";
+      } else {
+        resetEditor();
+        message = "원래 글이 삭제되어 새 글로 불러왔습니다.";
+      }
+    } else resetEditor();
+    draftKey = key;
+    for (const field of ["title", "category", "date", "description", "body"]) byId(field).value = draft[field] || "";
+    if (!byId("category").value) byId("category").value = "development";
+    setStatus("write-status", message);
+    setDraftStatus("마지막 임시저장 · " + formatTimestamp(draft.savedAt));
+    renderDrafts();
+  }
+
+  function resumeLatestDraft() {
+    if (!token || editingPost || draftKey || draftTimer || hasDraftContent(readForm())) return;
+    const latest = Object.entries(readDrafts()).sort((a, b) => (b[1].savedAt || "").localeCompare(a[1].savedAt || ""))[0];
+    if (latest) openDraft(latest[0]);
+  }
+
   function resetEditor() {
+    clearTimeout(draftTimer);
+    draftTimer = 0;
+    draftKey = "";
+    setDraftStatus("쓰는 동안 자동으로 임시저장됩니다.");
     editingPost = null;
     byId("post-form").reset();
     byId("write-title").textContent = "새 글 작성";
@@ -440,6 +599,7 @@
   }
 
   function editPost(post) {
+    flushDraft();
     resetEditor();
     editingPost = post;
     byId("write-title").textContent = "글 수정";
@@ -480,6 +640,7 @@
           "---", "layout: post", "title: " + quoteYaml(title), "date: " + date + " 12:00:00 +0900",
           "categories: [" + category + "]", description ? "description: " + quoteYaml(description) : "", "---", "", body, ""
         ].filter((line) => line !== "").join("\n");
+    saveDraft();
     busy = true;
     byId("save-button").disabled = true;
     setStatus("write-status", "GitHub 저장소에 글을 저장하고 있습니다.");
@@ -502,7 +663,9 @@
         ? loadedPosts.map((post) => post.path === path ? updatedPost : post)
         : [updatedPost, ...loadedPosts];
       renderPosts(loadedPosts);
+      const publishedDraft = draftKey;
       resetEditor();
+      removeDraft(publishedDraft);
       setStatus("write-status", isEditing ? "수정 내용을 저장했습니다. 등록된 글 목록은 바로 갱신했고, 공개 페이지는 Pages 배포 후 반영됩니다." : "글을 저장했습니다. 등록된 글 목록은 바로 갱신했고, 공개 페이지는 Pages 배포 후 나타납니다.");
       await loadPosts(true);
     } catch (error) {
@@ -533,7 +696,9 @@
   }
 
   function logout() {
+    flushDraft();
     token = "";
+    postsLoaded = false;
     resetEditor();
     byId("post-list").replaceChildren();
     loadedPosts = [];
@@ -546,7 +711,31 @@
   byId("login-button").addEventListener("click", verify);
   tokenInput.addEventListener("keydown", (event) => { if (event.key === "Enter") verify(); });
   byId("post-form").addEventListener("submit", createPost);
-  byId("cancel-edit").addEventListener("click", () => { resetEditor(); setStatus("write-status", "수정을 취소했습니다."); });
+  byId("cancel-edit").addEventListener("click", () => {
+    if (busy) return;
+    flushDraft();
+    const key = draftKey;
+    if (key && readDrafts()[key] && !window.confirm("수정하던 내용과 임시저장을 지울까요?")) return;
+    resetEditor();
+    removeDraft(key);
+    setStatus("write-status", "수정을 취소했습니다.");
+  });
+  byId("post-form").addEventListener("input", scheduleDraft);
+  byId("post-form").addEventListener("change", scheduleDraft);
+  byId("draft-button").addEventListener("click", saveDraft);
+  byId("new-post").addEventListener("click", () => {
+    if (busy) return;
+    flushDraft();
+    resetEditor();
+    renderDrafts();
+    setStatus("write-status", "");
+    byId("title").focus();
+  });
+  document.addEventListener("keydown", (event) => {
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s" && token) { event.preventDefault(); if (!busy) saveDraft(); }
+  });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flushDraft(); });
+  window.addEventListener("pagehide", flushDraft);
   byId("logout-button").addEventListener("click", logout);
 })();
 </script>
