@@ -96,8 +96,8 @@ const draftImages = (() => {
 
   return {
     // kept 가 false 이면 창을 닫을 때 사라집니다.
-    async put(image) {
-      const id = Array.from(crypto.getRandomValues(new Uint8Array(6)), (byte) => byte.toString(16).padStart(2, "0")).join("");
+    async put(image, knownId) {
+      const id = knownId || Array.from(crypto.getRandomValues(new Uint8Array(6)), (byte) => byte.toString(16).padStart(2, "0")).join("");
       const record = {id, blob:image.blob, extension:image.extension, savedAt:Date.now()};
       memory.set(id, record);
       try { await run("readwrite", (store) => store.put(record)); return {id, kept:true}; } catch (_) { return {id, kept:false}; }

@@ -98,7 +98,8 @@ permalink: /admin.html
         <div class="side">
         <section class="panel" id="drafts-panel" aria-labelledby="drafts-title" hidden>
           <h2 id="drafts-title">임시저장한 글</h2>
-          <p class="small">이 브라우저에만 보관되며 블로그에는 공개되지 않습니다. 인터넷 사용 기록에서 사이트 데이터를 지우면 함께 사라집니다.</p>
+          <p class="small">블로그에는 공개되지 않습니다. 다른 브라우저에서도 같은 토큰으로 로그인하면 이어서 쓸 수 있습니다.</p>
+          <p id="drafts-unreadable" class="small" hidden></p>
           <div id="draft-list"></div>
         </section>
         <section class="panel" aria-labelledby="posts-title">
@@ -110,9 +111,10 @@ permalink: /admin.html
         </section>
         <section class="panel" aria-labelledby="trash-title">
           <h2 id="trash-title">보관함</h2>
-          <p class="small">지운 글을 14일 동안 되살릴 수 있습니다. 올렸던 글은 어느 기기에서든 보이고, 임시저장 글은 지운 브라우저에서만 보입니다.</p>
+          <p class="small">지운 글을 14일 동안 되살릴 수 있습니다. 다른 브라우저에서도 같은 토큰으로 로그인하면 보입니다. 임시저장 글은 암호화해 보관하므로 다른 사람은 읽을 수 없습니다.</p>
           <p id="trash-status" class="status" role="status" aria-live="polite"></p>
           <div id="trash-list"></div>
+          <p id="trash-unreadable" class="small" hidden></p>
         </section>
         </div>
       </div>
@@ -427,6 +429,7 @@ permalink: /admin.html
       await loadPosts();
       resumeLatestDraft();
       loadDeletedPosts();
+      runTrashSync().then(resumeLatestDraft);
     } catch (error) {
       // 쓸 수 없는 토큰만 지웁니다. 인터넷이 끊긴 것이라면 다시 확인할 수 있게 남겨 둡니다.
       if (error.status === 401) tokenStore.clear();
@@ -547,7 +550,7 @@ permalink: /admin.html
     });
   }
 
-  // 임시저장: 글마다 하나씩 이 브라우저(localStorage)에만 보관합니다.
+  // 임시저장: 글마다 하나씩 이 브라우저(localStorage)에 보관하고, 암호화해 다른 브라우저와 맞춥니다.
   // 저장소가 공개라서 GitHub에는 올리지 않습니다.
   function readDrafts() {
     try {
@@ -587,20 +590,23 @@ permalink: /admin.html
         // 본문을 통째로 지운 경우에도 되살릴 수 있게 직전 내용을 보관합니다.
         const body = drafts[draftKey].body || "";
         if (!editingPost && (body.length >= 20 || draftImageIds(body).length)) trashDraft(draftKey, true);
-        else { delete drafts[draftKey]; writeDrafts(drafts); renderDrafts(); }
+        else { delete drafts[draftKey]; writeDrafts(drafts); renderDrafts(); syncDraftSoon(); }
       }
       setDraftStatus("임시저장할 내용이 없습니다.");
       return;
     }
     if (!draftKey) draftKey = editingPost ? "edit:" + editingPost.path : "new:" + Date.now();
     const previous = drafts[draftKey];
+    // 불러오기만 하고 고치지 않은 글을 새로 쓴 것으로 보지 않습니다.
+    if (previous && sameDraft(previous, form)) { setDraftStatus("임시저장됨 · " + formatTimestamp(previous.savedAt)); return; }
     drafts[draftKey] = {...form, savedAt:new Date().toISOString(), path:editingPost ? editingPost.path : "", sha:editingPost ? (previous && previous.sha) || editingPost.sha : ""};
     const trash = readDraftTrash();
-    if (trash.some((item) => item.key === draftKey && item.auto)) { writeDraftTrash(trash.filter((item) => !(item.key === draftKey && item.auto))); renderTrash(); }
+    if (trash.some((item) => item.key === draftKey && item.auto)) { dropDraftTrash(trash.filter((item) => item.key === draftKey && item.auto).map((item) => item.id)); }
     if (writeDrafts(drafts)) setDraftStatus("임시저장됨 · " + new Date().toLocaleTimeString("ko-KR"));
     else draftFailed = true;
     if (draftFailed) setDraftStatus("임시저장하지 못했습니다. 브라우저의 저장 공간이나 시크릿 모드인지 확인해 주세요.", true);
     renderDrafts();
+    syncDraftSoon();
   }
 
   function flushDraft() { if (draftTimer) saveDraft(); }
@@ -614,7 +620,7 @@ permalink: /admin.html
 
   function removeDraft(key) {
     const drafts = readDrafts();
-    if (key && drafts[key]) { delete drafts[key]; writeDrafts(drafts); }
+    if (key && drafts[key]) { delete drafts[key]; writeDrafts(drafts); syncTrashSoon(); }
     renderDrafts();
   }
 
@@ -645,21 +651,318 @@ permalink: /admin.html
     writeDrafts(drafts);
     renderDrafts();
     renderTrash();
+    syncTrashSoon();
     return true;
   }
 
-  function restoreDraft(id) {
-    const items = readDraftTrash(), item = items.find((entry) => entry.id === id);
-    if (!item) { renderTrash(); return; }
-    const {id:_, key, auto, deletedAt, ...draft} = item;
+  /* 다른 브라우저와 나누는 임시저장과 보관함: 저장소가 공개라서 토큰으로 만든 키로 암호화한 파일만 별도 브랜치에 둡니다.
+     글마다 <이름>/post 와 <이름>/<사진 id> 파일이 있습니다. 이름은 임시저장이 d-<해시>, 보관함이 <지운 시각>-<임의 문자>입니다. */
+  const TRASH_BRANCH = "draft-trash";
+  const DRAFT_TRASH_GONE_KEY = "gmrtor-draft-trash-gone";
+  const GIT = "/repos/" + REPO + "/git";
+  const remoteTrash = new Map();
+  const DRAFTS_SYNC_KEY = "gmrtor-drafts-sync";
+  let unreadableDrafts = 0, draftTimerSync = 0, draftsPending = 0;
+  let unreadableTrash = 0, trashSync = null, trashTimer = 0, trashSyncedAt = 0;
+  const trashTime = (id) => Number(id.split("-")[0]) || 0;
+
+  function readGone() {
+    try { return JSON.parse(localStorage.getItem(DRAFT_TRASH_GONE_KEY) || "[]").filter((id) => trashTime(id) > trashLimit()); } catch (_) { return []; }
+  }
+
+  // 되살리거나 완전히 지운 글을 이 브라우저에서 빼고, 다른 브라우저에서도 빠지게 적어 둡니다.
+  function dropDraftTrash(ids) {
+    try { localStorage.setItem(DRAFT_TRASH_GONE_KEY, JSON.stringify([...new Set([...readGone(), ...ids])])); } catch (_) {}
+    writeDraftTrash(readDraftTrash().filter((item) => !ids.includes(item.id)));
+    ids.forEach((id) => remoteTrash.delete(id));
+    renderTrash();
+    syncTrashSoon();
+  }
+
+  async function trashKey(secret, salt) {
+    const material = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), "HKDF", false, ["deriveKey"]);
+    return crypto.subtle.deriveKey({name:"HKDF", hash:"SHA-256", salt, info:new TextEncoder().encode("gmrtor draft trash v1")}, material, {name:"AES-GCM", length:256}, false, ["encrypt", "decrypt"]);
+  }
+
+  async function sealTrash(secret, path, bytes) {
+    const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+    const sealed = await crypto.subtle.encrypt({name:"AES-GCM", iv, additionalData:new TextEncoder().encode(path)}, await trashKey(secret, salt), bytes);
+    return new Blob([salt, iv, sealed]);
+  }
+
+  async function openTrash(secret, path, sha) {
+    const data = await request(GIT + "/blobs/" + sha, secret);
+    const bytes = Uint8Array.from(atob(data.content.replace(/\s/g, "")), (char) => char.charCodeAt(0));
+    const key = await trashKey(secret, bytes.slice(0, 16));
+    return crypto.subtle.decrypt({name:"AES-GCM", iv:bytes.slice(16, 28), additionalData:new TextEncoder().encode(path)}, key, bytes.slice(28));
+  }
+
+  const missingAsNull = (error) => { if (error.status === 404) return null; throw error; };
+
+  async function readTrashBranch(secret) {
+    const ref = await request(GIT + "/ref/heads/" + TRASH_BRANCH, secret).catch(missingAsNull);
+    if (!ref) return {head:"", files:new Map()};
+    const base = (await request(GIT + "/commits/" + ref.object.sha, secret)).tree.sha;
+    const tree = await request(GIT + "/trees/" + base + "?recursive=1", secret);
+    return {head:ref.object.sha, base, files:new Map(tree.tree.filter((item) => item.type === "blob").map((item) => [item.path, item.sha]))};
+  }
+
+  async function commitTrash(secret, added, shouldRemove, expected) {
+    const tree = [];
+    for (const file of added) {
+      const blob = await request(GIT + "/blobs", secret, {method:"POST", body:{content:await blobToBase64(await sealTrash(secret, file.path, file.bytes)), encoding:"base64"}});
+      tree.push({path:file.path, mode:"100644", type:"blob", sha:blob.sha});
+      file.sha = blob.sha;
+    }
+    for (let attempt = 0; ; attempt++) {
+      const {head, base, files} = await readTrashBranch(secret);
+      const removed = [...files.keys()].filter(shouldRemove).map((path) => ({path, mode:"100644", type:"blob", sha:null}));
+      // 그사이 다른 브라우저가 같은 글을 바꿨으면 덮어쓰지 않고 처음부터 다시 맞춥니다.
+      if (expected && (files.get(expected.path) || "") !== expected.sha) throw Object.assign(new Error("다른 브라우저에서 글이 바뀌었습니다."), {again:true});
+      if (!tree.length && !removed.length) return;
+      const body = head ? {base_tree:base, tree:[...tree, ...removed]}
+        : {tree:[{path:"README.md", mode:"100644", type:"blob", content:"글 관리 보관함의 암호화된 파일입니다. 직접 고치지 마세요.\n"}, ...tree]};
+      const made = await request(GIT + "/trees", secret, {method:"POST", body});
+      const commit = await request(GIT + "/commits", secret, {method:"POST", body:{message:"Update encrypted trash", tree:made.sha, parents:head ? [head] : []}});
+      try {
+        if (head) await request(GIT + "/refs/heads/" + TRASH_BRANCH, secret, {method:"PATCH", body:{sha:commit.sha, force:false}});
+        else await request(GIT + "/refs", secret, {method:"POST", body:{ref:"refs/heads/" + TRASH_BRANCH, sha:commit.sha}});
+        return;
+      } catch (error) {
+        // 다른 브라우저가 먼저 저장했으면 그 위에 다시 저장합니다.
+        if (attempt >= 3 || ![409, 422].includes(error.status)) throw error;
+      }
+    }
+  }
+
+  async function syncTrash() {
+    const secret = token;
+    if (!secret) return;
+    const gone = new Set(readGone());
+    for (const item of readDraftTrash().filter((entry) => !entry.synced && !gone.has(entry.id))) {
+      const added = [{path:item.id + "/post", bytes:new TextEncoder().encode(JSON.stringify(item))}];
+      for (const id of new Set(draftImageIds(item.body || ""))) {
+        const image = await draftImages.get(id);
+        if (image) added.push({path:item.id + "/" + id + "." + image.extension, bytes:await image.blob.arrayBuffer()});
+      }
+      await commitTrash(secret, added, () => false);
+      writeDraftTrash(readDraftTrash().map((entry) => entry.id === item.id ? {...entry, synced:Date.now()} : entry));
+    }
+    const {head, files} = await readTrashBranch(secret);
+    const ids = new Set([...files.keys()].filter((path) => /^\d+-\w+\/post$/.test(path)).map((path) => path.split("/")[0]));
+    const stale = new Set([...ids].filter((id) => gone.has(id) || trashTime(id) <= trashLimit()));
+    if (stale.size) await commitTrash(secret, [], (path) => stale.has(path.split("/")[0]));
+    // 다른 브라우저에서 되살렸거나 완전히 지운 글입니다. 방금 올린 글은 목록에 늦게 보일 수 있어 남깁니다.
+    const kept = readDraftTrash();
+    const left = head ? kept.filter((item) => !item.synced || ids.has(item.id) || Date.now() - item.synced < 60000) : kept.map(({synced, ...item}) => item);
+    if (!head || left.length !== kept.length) writeDraftTrash(left);
+    let unreadable = 0;
+    const local = new Set(left.map((item) => item.id));
+    for (const id of remoteTrash.keys()) if (!ids.has(id)) remoteTrash.delete(id);
+    for (const id of ids) {
+      if (stale.has(id) || local.has(id) || remoteTrash.has(id)) continue;
+      let item = null;
+      try { item = JSON.parse(new TextDecoder().decode(await openTrash(secret, id + "/post", files.get(id + "/post")))); }
+      catch (error) { if (error.name !== "OperationError") throw error; }
+      if (token !== secret) return;
+      if (!item) { unreadable++; continue; }
+      if (readGone().includes(id)) continue;
+      const photos = [...files].filter(([path]) => path.startsWith(id + "/") && path !== id + "/post").map(([path, sha]) => ({path, sha}));
+      remoteTrash.set(id, {...item, id, deletedAt:new Date(trashTime(id)).toISOString(), photos});
+    }
+    if (token !== secret) return;
+    unreadableTrash = unreadable;
+    renderTrash();
+  }
+
+  const hex = (buffer) => Array.from(new Uint8Array(buffer), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  const draftFolder = async (key) => "d-" + hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key))).slice(0, 24);
+  const sameDraft = (a, b) => ["title", "category", "date", "description", "body"].every((field) => (a[field] || "") === (b[field] || ""));
+
+  // 어느 토큰으로 암호화했는지 구별하는 표시입니다. 토큰을 되찾을 수는 없습니다.
+  async function tokenMark(secret) {
+    const material = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), "HKDF", false, ["deriveBits"]);
+    return hex(await crypto.subtle.deriveBits({name:"HKDF", hash:"SHA-256", salt:new Uint8Array(16), info:new TextEncoder().encode("gmrtor token mark v1")}, material, 64));
+  }
+
+  // 글마다 마지막으로 맞춘 상태 {sha:원격 파일, savedAt, mark, at}
+  function readMarks() {
+    try { return JSON.parse(localStorage.getItem(DRAFTS_SYNC_KEY) || "{}") || {}; } catch (_) { return {}; }
+  }
+  function setMark(key, value) {
+    const marks = readMarks();
+    if (value) marks[key] = value; else delete marks[key];
+    try { localStorage.setItem(DRAFTS_SYNC_KEY, JSON.stringify(marks)); } catch (_) {}
+  }
+
+  async function fetchPhotos(secret, files, folder) {
+    for (const [path, sha] of files) {
+      if (!path.startsWith(folder + "/") || path === folder + "/post") continue;
+      const [id, extension] = path.split("/")[1].split(".");
+      if (await draftImages.get(id)) continue;
+      const type = "image/" + (extension === "jpg" ? "jpeg" : extension);
+      const saved = await draftImages.put({blob:new Blob([await openTrash(secret, path, sha)], {type}), extension}, id);
+      if (!saved.kept) throw new Error("브라우저 저장 공간이 부족해 사진을 가져오지 못했습니다.");
+    }
+  }
+
+  async function uploadDraft(secret, mark, key, folder, draft, files, meta) {
+    const post = {path:folder + "/post", bytes:new TextEncoder().encode(JSON.stringify({key, draft}))};
+    const added = [post], used = new Set([post.path]);
+    for (const id of new Set(draftImageIds(draft.body || ""))) {
+      const image = await draftImages.get(id);
+      const path = image ? folder + "/" + id + "." + image.extension : [...files.keys()].find((name) => name.startsWith(folder + "/" + id + "."));
+      if (!path) continue;
+      used.add(path);
+      if (image && (!files.has(path) || !meta || meta.mark !== mark)) added.push({path, bytes:await image.blob.arrayBuffer()});
+    }
+    await commitTrash(secret, added, (path) => path.startsWith(folder + "/") && !used.has(path), {path:post.path, sha:files.get(post.path) || ""});
+    setMark(key, {sha:post.sha, savedAt:draft.savedAt, mark, at:Date.now()});
+  }
+
+  // 받아 온 글로 바꾸기 직전에, 그사이 이 브라우저에서 쓴 내용이 없는지 다시 확인합니다.
+  function replaceDraft(key, before, next) {
+    const open = key === draftKey;
+    if (open && (busy || document.querySelector("dialog[open]"))) return false;
+    if (open) flushDraft();
+    const drafts = readDrafts();
+    if ((drafts[key] ? drafts[key].savedAt : "") !== (before ? before.savedAt : "")) return false;
+    if (next) drafts[key] = next; else delete drafts[key];
+    if (!writeDrafts(drafts)) throw new Error("브라우저 저장 공간이 부족합니다.");
+    if (open) {
+      if (next) openDraft(key); else resetEditor();
+      setStatus("write-status", next ? "다른 브라우저에서 이어 쓴 내용을 불러왔습니다." : "다른 브라우저에서 올리거나 지운 글이라 닫았습니다. 지운 글은 보관함에 있습니다.");
+    }
+    renderDrafts();
+    return true;
+  }
+
+  async function syncDrafts() {
+    const secret = token;
+    if (!secret) return;
+    const mark = await tokenMark(secret);
+    const {files} = await readTrashBranch(secret);
+    const folders = new Map();
+    for (const key of new Set([...Object.keys(readDrafts()), ...Object.keys(readMarks())])) folders.set(await draftFolder(key), key);
+    const names = new Set([...folders.keys(), ...[...files.keys()].filter((path) => /^d-\w+\/post$/.test(path)).map((path) => path.split("/")[0])]);
+    let unreadable = 0;
+    for (const folder of names) {
+      if (token !== secret) return;
+      let key = folders.get(folder);
+      const path = folder + "/post", sha = files.get(path) || "";
+      const local = key ? readDrafts()[key] : null, meta = key ? readMarks()[key] : null;
+      const edited = Boolean(local) && (!meta || meta.savedAt !== local.savedAt || meta.mark !== mark);
+      const moved = sha !== (meta ? meta.sha : "");
+      if (!sha) {
+        if (local && edited) await uploadDraft(secret, mark, key, folder, local, files, meta);
+        else if (local) {
+          // 다른 브라우저에서 올리거나 지운 글입니다. 방금 올린 글은 목록에 늦게 보일 수 있어 남깁니다.
+          if (Date.now() - meta.at > 60000 && replaceDraft(key, local, null)) setMark(key, null);
+        } else setMark(key, null);
+        continue;
+      }
+      if (!moved) {
+        if (edited) await uploadDraft(secret, mark, key, folder, local, files, meta);
+        else if (!local) {
+          await commitTrash(secret, [], (name) => name.startsWith(folder + "/"), {path, sha});
+          setMark(key, null);
+        }
+        continue;
+      }
+      let remote = null;
+      try { remote = JSON.parse(new TextDecoder().decode(await openTrash(secret, path, sha))); }
+      catch (error) { if (error.name !== "OperationError") throw error; }
+      if (!remote) { unreadable++; continue; }
+      key = remote.key;
+      const next = remote.draft, seen = {sha, savedAt:next.savedAt, mark, at:Date.now()};
+      // 목록이 늦게 갱신되어 예전 내용이 보인 것이면 건드리지 않습니다.
+      if (meta && next.savedAt <= meta.savedAt) continue;
+      if (local && sameDraft(local, next)) { setMark(key, {...seen, savedAt:local.savedAt}); continue; }
+      await fetchPhotos(secret, files, folder);
+      if (token !== secret) return;
+      if (!local || !edited) {
+        if (replaceDraft(key, local, next)) setMark(key, seen);
+        continue;
+      }
+      // 두 브라우저에서 따로 고친 글은 둘 다 남깁니다.
+      const drafts = readDrafts();
+      drafts["new:" + Date.now()] = {...next, title:((next.title || "").trim() || "제목 없는 글") + " (다른 브라우저에서 쓴 내용)", path:"", sha:"", savedAt:new Date().toISOString()};
+      if (!writeDrafts(drafts)) throw new Error("브라우저 저장 공간이 부족합니다.");
+      setMark(key, {...seen, savedAt:""});
+      renderDrafts();
+      setStatus("write-status", "두 브라우저에서 같은 글을 다르게 고쳐서, 다른 브라우저에서 쓴 내용을 임시저장 목록에 따로 남겼습니다.");
+      syncDraftSoon();
+    }
+    if (token !== secret) return;
+    unreadableDrafts = unreadable;
+    renderDrafts();
+    const current = draftKey && readDrafts()[draftKey], done = draftKey && readMarks()[draftKey];
+    if (current && done && done.savedAt === current.savedAt && !draftTimer) setDraftStatus("임시저장됨 · " + formatTimestamp(current.savedAt) + " · 다른 브라우저에서도 이어 쓸 수 있습니다.");
+  }
+
+  async function syncAll() {
+    if (!token) return;
+    draftsPending = 0;
+    // 지운 글을 먼저 보관함에 올린 뒤 임시저장에서 뺍니다.
+    await syncTrash();
+    for (let attempt = 0; ; attempt++) {
+      try { await syncDrafts(); break; } catch (error) { if (!error.again || attempt >= 3) throw error; }
+    }
+    trashSyncedAt = Date.now();
+  }
+
+  // 쓰는 동안에는 10초 쉬었을 때, 계속 쓰면 1분에 한 번 맞춥니다.
+  function syncDraftSoon() {
+    if (!token) return;
+    draftsPending = draftsPending || Date.now();
+    clearTimeout(draftTimerSync);
+    draftTimerSync = setTimeout(runTrashSync, Math.max(0, Math.min(10000, draftsPending + 60000 - Date.now())));
+  }
+
+  function runTrashSync() {
+    clearTimeout(trashTimer);
+    clearTimeout(draftTimerSync);
+    trashSync = (trashSync || Promise.resolve()).then(syncAll).then(() => {
+      if (byId("trash-status").dataset.sync) { delete byId("trash-status").dataset.sync; setStatus("trash-status", ""); }
+    }, (error) => {
+      if (!token) return;
+      setStatus("trash-status", "다른 브라우저와 임시저장과 보관함을 맞추지 못했습니다. 이 브라우저에는 그대로 있고, 다음에 다시 시도합니다. " + error.message, true);
+      byId("trash-status").dataset.sync = "failed";
+    });
+    return trashSync;
+  }
+
+  function syncTrashSoon() {
+    clearTimeout(trashTimer);
+    trashTimer = setTimeout(runTrashSync, 1500);
+  }
+
+  // 다른 브라우저에서 지운 글은 사진까지 모두 받은 뒤에 되살립니다.
+  async function restoreRemoteDraft(id) {
+    const item = remoteTrash.get(id), secret = token;
+    if (!item || busy) return;
+    busy = true;
+    setStatus("trash-status", "글과 사진을 가져오고 있습니다.");
+    try {
+      await fetchPhotos(secret, item.photos.map((photo) => [photo.path, photo.sha]), id);
+      if (token !== secret) return;
+      const {photos, ...draft} = item;
+      restoreDraft(draft);
+    } catch (error) {
+      setStatus("trash-status", error.message || "글을 되살리지 못했습니다.", true);
+    } finally { busy = false; }
+  }
+
+  function restoreDraft(item) {
+    const {id, key, auto, deletedAt, synced, ...draft} = item;
+    draft.savedAt = new Date().toISOString();
     const drafts = readDrafts();
     const taken = Boolean(drafts[key]) || key === draftKey;
     drafts[taken ? "new:" + Date.now() : key] = taken ? {...draft, path:"", sha:""} : draft;
     if (!writeDrafts(drafts)) { setStatus("trash-status", "브라우저 저장 공간이 부족해 되살리지 못했습니다.", true); return; }
-    writeDraftTrash(items.filter((entry) => entry.id !== id));
+    dropDraftTrash([id]);
     setStatus("trash-status", "‘임시저장한 글’ 목록으로 되살렸습니다.");
     renderDrafts();
-    renderTrash();
   }
 
   async function loadDeletedPosts() {
@@ -723,13 +1026,22 @@ permalink: /admin.html
 
   function renderTrash() {
     const live = new Set(loadedPosts.map((post) => post.path));
+    const local = readDraftTrash(), localIds = new Set(local.map((item) => item.id)), gone = new Set(readGone());
+    const elsewhere = [...remoteTrash.values()].filter((item) => !localIds.has(item.id) && !gone.has(item.id) && trashTime(item.id) > trashLimit());
+    byId("trash-unreadable").hidden = !unreadableTrash;
+    byId("trash-unreadable").textContent = "다른 토큰으로 지운 임시저장 글 " + unreadableTrash + "개는 여기서 열 수 없습니다. 지울 때 쓴 토큰으로 로그인하거나, 지운 브라우저에서 되살려 주세요.";
     const items = [
       ...deletedPosts.filter((item) => !live.has(item.path) && new Date(item.deletedAt).getTime() > trashLimit()).map((item) => ({...item, kind:"올렸던 글", restore:() => restorePost(item)})),
-      ...readDraftTrash().map((item) => ({...item, kind:"임시저장", restore:() => { if (!busy) restoreDraft(item.id); }, purge:async () => {
+      ...[...local, ...elsewhere].map((item) => ({...item, kind:"임시저장", restore:() => {
+        if (busy) return;
+        const current = readDraftTrash().find((entry) => entry.id === item.id);
+        if (current) restoreDraft(current);
+        else if (remoteTrash.has(item.id)) restoreRemoteDraft(item.id);
+        else renderTrash();
+      }, purge:async () => {
         if (busy || !await confirmAction({title:"‘" + ((item.title || "").trim() || "제목 없는 글") + "’을(를) 완전히 지울까요?", message:"보관함에서도 사라지며, 되돌릴 수 없습니다.", action:"완전히 삭제", danger:true})) return;
-        writeDraftTrash(readDraftTrash().filter((entry) => entry.id !== item.id));
+        dropDraftTrash([item.id]);
         setStatus("trash-status", "");
-        renderTrash();
       }}))
     ].sort((a, b) => b.deletedAt.localeCompare(a.deletedAt));
     if (!items.length) {
@@ -769,7 +1081,9 @@ permalink: /admin.html
 
   function renderDrafts() {
     const entries = Object.entries(readDrafts()).sort((a, b) => (b[1].savedAt || "").localeCompare(a[1].savedAt || ""));
-    byId("drafts-panel").hidden = !entries.length;
+    byId("drafts-panel").hidden = !entries.length && !unreadableDrafts;
+    byId("drafts-unreadable").hidden = !unreadableDrafts;
+    byId("drafts-unreadable").textContent = "다른 토큰으로 쓴 임시저장 글 " + unreadableDrafts + "개는 여기서 열 수 없습니다. 그 글을 쓴 토큰으로 로그인하거나, 쓰던 브라우저에서 새 토큰으로 로그인해 주세요.";
     byId("draft-list").replaceChildren(...entries.map(([key, draft]) => {
       const row = document.createElement("article");
       row.className = "post-row";
@@ -1043,6 +1357,8 @@ permalink: /admin.html
     byId("post-list").replaceChildren();
     loadedPosts = [];
     deletedPosts = [];
+    remoteTrash.clear();
+    unreadableTrash = unreadableDrafts = 0;
     editor.hidden = true;
     loginPanel.hidden = false;
     setStatus("login-status", "로그아웃했습니다. 입력했던 토큰을 지웠습니다.");
@@ -1059,6 +1375,10 @@ permalink: /admin.html
     if (!token && !tokenStore.read()) tokenInput.value = "";
   }
 
+  // 다른 브라우저에서 쓰거나 지우고 이 창으로 돌아왔을 때 다시 맞춥니다.
+  window.addEventListener("focus", () => { if (token && Date.now() - trashSyncedAt > 10000) runTrashSync(); });
+  setInterval(() => { if (token && document.visibilityState === "visible" && Date.now() - trashSyncedAt > 60000) runTrashSync(); }, 15000);
+  window.addEventListener("blur", () => { flushDraft(); if (token && draftsPending) runTrashSync(); });
   byId("login-button").addEventListener("click", verify);
   tokenInput.addEventListener("keydown", (event) => { if (event.key === "Enter") verify(); });
   byId("post-form").addEventListener("submit", createPost);
@@ -1084,7 +1404,7 @@ permalink: /admin.html
   document.addEventListener("keydown", (event) => {
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s" && token) { event.preventDefault(); if (!busy) saveDraft(); }
   });
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flushDraft(); });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") { flushDraft(); if (token && draftsPending) runTrashSync(); } });
   window.addEventListener("pagehide", flushDraft);
   byId("logout-button").addEventListener("click", async () => {
     if (busy) return;
