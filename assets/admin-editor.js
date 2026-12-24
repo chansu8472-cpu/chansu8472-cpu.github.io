@@ -4,7 +4,8 @@
 "use strict";
 
 const DRAFT_IMAGE = /draft-image:([a-z0-9]+)/g;
-const PHOTO_SIZES = [["33", "작게"], ["50", "보통"], ["75", "크게"], ["", "원본 크기"]];
+const OLD_SIZES = ["33", "50", "75"]; // 예전의 작게·보통·크게. 같은 표기(.w-50)로 계속 읽고 씁니다.
+const MIN_PHOTO_WIDTH = 10;
 
 /* ---------- Markdown ---------- */
 
@@ -26,14 +27,19 @@ function fenceRanges(text) {
 }
 
 function parsePhotoLine(line) {
-  const match = line.match(/^!\[((?:\\.|[^\]\\])*)\]\((draft-image:[a-z0-9]+|\/[^\s()]+|https?:\/\/[^\s()]+)\)(?:\{:\s*(standalone)?\s*(?:\.w-(33|50|75))?\s*\})?\s*$/);
+  const match = line.match(/^!\[((?:\\.|[^\]\\])*)\]\((draft-image:[a-z0-9]+|\/[^\s()]+|https?:\/\/[^\s()]+)\)(?:\{:\s*(standalone)?\s*(?:\.w-(33|50|75)|style="--w:(\d{1,3})")?\s*\})?\s*$/);
   if (!match) return null;
-  return {caption:match[1].replace(/\\([\\[\]*_`])/g, "$1").replace(/&lt;/g, "<").replace(/&gt;/g, ">"), src:match[2], size:match[4] || "", shown:Boolean(match[3]) || !match[1]};
+  return {caption:match[1].replace(/\\([\\[\]*_`])/g, "$1").replace(/&lt;/g, "<").replace(/&gt;/g, ">"), src:match[2], size:match[4] || match[5] || "", shown:Boolean(match[3]) || !match[1]};
+}
+
+// 사진 너비는 본문 폭에 대한 퍼센트입니다. 비어 있으면 원본 크기입니다.
+function photoSizeMark(size) {
+  return !size ? "" : OLD_SIZES.includes(size) ? ".w-" + size : 'style="--w:' + size + '"';
 }
 
 function photoLine(photo) {
   const caption = photo.caption.replace(/\s+/g, " ").trim();
-  const options = [caption && photo.shown ? "standalone" : "", photo.size ? ".w-" + photo.size : ""].filter(Boolean).join(" ");
+  const options = [caption && photo.shown ? "standalone" : "", photoSizeMark(photo.size)].filter(Boolean).join(" ");
   return "![" + caption.replace(/[\\[\]*_`]/g, "\\$&").replace(/</g, "&lt;").replace(/>/g, "&gt;") + "](" + photo.src + ")" + (options ? "{: " + options + "}" : "");
 }
 
@@ -161,7 +167,7 @@ function createBodyEditor(root, options) {
   const undoBar = document.createElement("p");
   undoBar.className = "undo-bar";
   undoBar.hidden = true;
-  let active = null, dragged = null, undoValue = null;
+  let active = null, dragged = null, undoValue = null, selected = null;
 
   const isText = (node) => Boolean(node) && node.tagName === "TEXTAREA";
   const isPhoto = (node) => Boolean(node) && photos.has(node);
@@ -192,6 +198,17 @@ function createBodyEditor(root, options) {
       area.style.height = area.scrollHeight + "px";
     });
   }
+
+  function select(figure) {
+    if (selected === figure) return;
+    if (selected) { selected.classList.remove("selected"); selected.draggable = false; }
+    selected = figure;
+    if (selected) { selected.classList.add("selected"); selected.draggable = true; }
+  }
+  // 사진 밖을 누르거나 다른 칸으로 옮겨 가면 선택을 풉니다. 확인 창은 예외입니다.
+  for (const type of ["pointerdown", "focusin"]) document.addEventListener(type, (event) => {
+    if (selected && event.target instanceof Element && !selected.contains(event.target) && !event.target.closest("dialog")) select(null);
+  });
 
   function changed() {
     undoBar.hidden = true;
@@ -232,10 +249,11 @@ function createBodyEditor(root, options) {
     const figure = document.createElement("figure");
     figure.className = "photo";
     figure.tabIndex = 0;
-    figure.draggable = true;
-    figure.setAttribute("aria-label", "사진. 지우려면 Delete 키를 누르세요.");
+    figure.setAttribute("aria-label", "사진. Delete 키로 지우고, Shift와 좌우 화살표로 크기를 바꿉니다.");
     photos.set(figure, photo);
 
+    const frame = document.createElement("div");
+    frame.className = "photo-frame";
     const image = document.createElement("img");
     image.alt = "";
     image.draggable = false;
@@ -263,12 +281,59 @@ function createBodyEditor(root, options) {
       tools.append(node);
       return node;
     };
-    const sizes = PHOTO_SIZES.map(([size, label]) => [size, button(label, "사진 크기: " + label, () => { photo.size = size; showSize(); changed(); })]);
     function showSize() {
-      image.style.width = photo.size ? photo.size + "%" : "";
-      sizes.forEach(([size, node]) => node.setAttribute("aria-pressed", String(size === photo.size)));
+      frame.style.width = photo.size ? photo.size + "%" : "";
+      frame.classList.toggle("sized", Boolean(photo.size));
     }
+    function setSize(size) {
+      photo.size = size;
+      showSize();
+      changed();
+    }
+    const columnWidth = () => frame.parentElement.clientWidth - parseFloat(getComputedStyle(figure).paddingLeft) * 2;
+    const currentSize = () => Math.round(frame.offsetWidth / columnWidth() * 100);
+    const limitSize = (size) => String(Math.min(100, Math.max(MIN_PHOTO_WIDTH, Math.round(size))));
     showSize();
+
+    const sizeLabel = document.createElement("span");
+    sizeLabel.className = "photo-size";
+    sizeLabel.hidden = true;
+    const handles = ["nw", "ne", "sw", "se"].map((corner) => {
+      const handle = document.createElement("span");
+      handle.className = "photo-handle " + corner;
+      handle.title = "끌어서 크기 조절";
+      handle.addEventListener("pointerdown", (event) => {
+        if (event.button !== 0) return;
+        event.preventDefault();
+        figure.draggable = false;
+        handle.setPointerCapture(event.pointerId);
+        const startX = event.clientX, startWidth = frame.offsetWidth, column = columnWidth(), before = photo.size;
+        const side = corner.endsWith("e") ? 1 : -1;
+        root.classList.add("resizing");
+        // 사진이 가운데에 있어 양쪽으로 같이 커지므로, 움직인 거리의 두 배만큼 바꿉니다.
+        const move = (moved) => {
+          photo.size = moved.clientX === startX ? before : limitSize((startWidth + (moved.clientX - startX) * 2 * side) / column * 100);
+          keepView(showSize);
+          sizeLabel.textContent = photo.size ? photo.size + "%" : "원본";
+          sizeLabel.hidden = false;
+        };
+        const finish = () => {
+          handle.removeEventListener("pointermove", move);
+          handle.removeEventListener("pointerup", finish);
+          handle.removeEventListener("pointercancel", cancel);
+          sizeLabel.hidden = true;
+          root.classList.remove("resizing");
+          figure.draggable = figure === selected;
+          if (photo.size !== before) changed();
+        };
+        const cancel = () => { photo.size = before; showSize(); finish(); };
+        handle.addEventListener("pointermove", move);
+        handle.addEventListener("pointerup", finish);
+        handle.addEventListener("pointercancel", cancel);
+      });
+      return handle;
+    });
+    button("원본 크기", "사진을 원래 크기로 되돌리기", () => setSize(""));
     button("↑ 위로", "한 문단 위로 옮기기", () => shift(figure, -1));
     button("↓ 아래로", "한 문단 아래로 옮기기", () => shift(figure, 1));
     button("삭제", "사진 빼기", () => removePhoto(figure)).classList.add("photo-delete");
@@ -285,13 +350,27 @@ function createBodyEditor(root, options) {
     });
     // 설명 칸에서 글자를 끌어 선택할 때 사진이 끌려가지 않게 합니다.
     caption.addEventListener("focus", () => { figure.draggable = false; });
-    caption.addEventListener("blur", () => { figure.draggable = true; });
+    caption.addEventListener("blur", () => { figure.draggable = figure === selected; });
 
-    figure.append(tools, image, missing, caption);
+    const toolRail = document.createElement("div");
+    toolRail.className = "photo-rail";
+    toolRail.append(tools);
+    frame.append(image, missing, ...handles, sizeLabel);
+    figure.append(toolRail, frame, caption);
+    // 누르거나 키보드로 옮겨 온 사진 하나만 고칠 수 있습니다.
+    figure.addEventListener("focus", () => select(figure));
+    figure.addEventListener("mousedown", (event) => {
+      if (event.target === figure) { event.preventDefault(); select(null); } // 사진 옆 빈 곳
+      else if (frame.contains(event.target)) figure.focus({preventScroll:true});
+    });
     figure.addEventListener("keydown", (event) => {
       if (event.target !== figure) return;
       const list = blocks(), index = list.indexOf(figure);
-      if (event.key === "Backspace" || event.key === "Delete") { event.preventDefault(); removePhoto(figure); }
+      if (event.shiftKey && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
+        event.preventDefault();
+        setSize(limitSize(currentSize() + (event.key === "ArrowRight" ? 5 : -5)));
+      } else if (event.key === "Escape") { event.preventDefault(); figure.blur(); select(null); }
+      else if (event.key === "Backspace" || event.key === "Delete") { event.preventDefault(); removePhoto(figure); }
       else if (event.key === "ArrowUp" || event.key === "ArrowLeft") { event.preventDefault(); caret(list[index - 1], Infinity); }
       else if (event.key === "ArrowDown" || event.key === "ArrowRight" || event.key === "Enter") { event.preventDefault(); caret(list[index + 1], 0); }
     });
@@ -495,6 +574,7 @@ function createBodyEditor(root, options) {
   }
 
   function setValue(source) {
+    select(null);
     active = null;
     undoBar.hidden = true;
     root.replaceChildren(...parseBody(source).map((part) => typeof part === "string" ? textBlock(joinBody([part])) : photoBlock(part)), marker);
@@ -513,7 +593,7 @@ async function previewDocument(post, resolve) {
   const escape = (value) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   const pieces = await Promise.all(parseBody(post.body).map(async (part) => {
     if (typeof part === "string") return part;
-    const url = await resolve(part.src), size = part.size ? ' class="w-' + part.size + '"' : "";
+    const url = await resolve(part.src), size = part.size ? ' style="--w:' + part.size + '"' : "";
     const image = (extra) => '<img src="' + escape(url) + '" alt="' + escape(part.caption) + '"' + extra + ">";
     return part.caption && part.shown ? "<figure" + size + ">" + image("") + "<figcaption>" + escape(part.caption) + "</figcaption></figure>" : "<p>" + image(size) + "</p>";
   }));
