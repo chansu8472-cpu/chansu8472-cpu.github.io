@@ -103,10 +103,16 @@ permalink: /admin.html
         </section>
         <section class="panel" aria-labelledby="posts-title">
           <h2 id="posts-title">등록된 글</h2>
-          <p class="small">삭제하면 해당 글 파일이 저장소에서 제거되고, Pages 배포 후 목록에서도 사라집니다.</p>
+          <p class="small">삭제한 글은 배포가 끝나면 블로그에서 사라지고, 14일 동안 보관함에서 되살릴 수 있습니다.</p>
           <div class="sort-control"><label for="post-sort">정렬 기준</label><select id="post-sort" aria-label="등록된 글 정렬 기준"><option value="updated-desc">최근 수정한 순</option><option value="updated-asc">오래 수정하지 않은 순</option><option value="created-desc">최근 작성한 순</option><option value="created-asc">오래된 작성 순</option><option value="title-asc">제목 가나다순</option><option value="title-desc">제목 역순</option></select></div>
           <p id="list-status" class="status" role="status" aria-live="polite"></p>
           <div id="post-list"></div>
+        </section>
+        <section class="panel" aria-labelledby="trash-title">
+          <h2 id="trash-title">보관함</h2>
+          <p class="small">지운 글을 14일 동안 되살릴 수 있습니다. 올렸던 글은 어느 기기에서든 보이고, 임시저장 글은 지운 브라우저에서만 보입니다.</p>
+          <p id="trash-status" class="status" role="status" aria-live="polite"></p>
+          <div id="trash-list"></div>
         </section>
         </div>
       </div>
@@ -149,6 +155,9 @@ permalink: /admin.html
   let loadedPosts = [];
   let postsLoaded = false;
   const DRAFTS_KEY = "gmrtor-drafts";
+  const DRAFT_TRASH_KEY = "gmrtor-draft-trash";
+  const TRASH_DAYS = 14;
+  let deletedPosts = [];
   let draftKey = "";
   let draftTimer = 0;
   let draftFailed = false;
@@ -412,9 +421,12 @@ permalink: /admin.html
       byId("date").value = localDate();
       setStatus("list-status", "계정 확인 완료");
       renderDrafts();
-      draftImages.clean(new Set(Object.values(readDrafts()).flatMap((draft) => draftImageIds(draft.body || ""))));
+      writeDraftTrash(readDraftTrash());
+      renderTrash();
+      draftImages.clean(new Set([...Object.values(readDrafts()), ...readDraftTrash()].flatMap((draft) => draftImageIds(draft.body || ""))));
       await loadPosts();
       resumeLatestDraft();
+      loadDeletedPosts();
     } catch (error) {
       // 쓸 수 없는 토큰만 지웁니다. 인터넷이 끊긴 것이라면 다시 확인할 수 있게 남겨 둡니다.
       if (error.status === 401) tokenStore.clear();
@@ -466,6 +478,7 @@ permalink: /admin.html
       }));
       loadedPosts = posts;
       postsLoaded = true;
+      renderTrash();
       renderPosts(loadedPosts);
       setStatus("list-status", posts.length ? "총 " + posts.length + "개의 글" : "아직 작성한 글이 없습니다.");
     } catch (error) {
@@ -570,13 +583,20 @@ permalink: /admin.html
     const drafts = readDrafts();
     draftFailed = false;
     if (!hasDraftContent(form)) {
-      if (draftKey && drafts[draftKey]) { delete drafts[draftKey]; writeDrafts(drafts); renderDrafts(); }
+      if (draftKey && drafts[draftKey]) {
+        // 본문을 통째로 지운 경우에도 되살릴 수 있게 직전 내용을 보관합니다.
+        const body = drafts[draftKey].body || "";
+        if (!editingPost && (body.length >= 20 || draftImageIds(body).length)) trashDraft(draftKey, true);
+        else { delete drafts[draftKey]; writeDrafts(drafts); renderDrafts(); }
+      }
       setDraftStatus("임시저장할 내용이 없습니다.");
       return;
     }
     if (!draftKey) draftKey = editingPost ? "edit:" + editingPost.path : "new:" + Date.now();
     const previous = drafts[draftKey];
     drafts[draftKey] = {...form, savedAt:new Date().toISOString(), path:editingPost ? editingPost.path : "", sha:editingPost ? (previous && previous.sha) || editingPost.sha : ""};
+    const trash = readDraftTrash();
+    if (trash.some((item) => item.key === draftKey && item.auto)) { writeDraftTrash(trash.filter((item) => !(item.key === draftKey && item.auto))); renderTrash(); }
     if (writeDrafts(drafts)) setDraftStatus("임시저장됨 · " + new Date().toLocaleTimeString("ko-KR"));
     else draftFailed = true;
     if (draftFailed) setDraftStatus("임시저장하지 못했습니다. 브라우저의 저장 공간이나 시크릿 모드인지 확인해 주세요.", true);
@@ -596,6 +616,155 @@ permalink: /admin.html
     const drafts = readDrafts();
     if (key && drafts[key]) { delete drafts[key]; writeDrafts(drafts); }
     renderDrafts();
+  }
+
+  /* 보관함: 임시저장 글은 이 브라우저에, 올렸던 글은 GitHub 커밋 기록에서 찾습니다. */
+  const trashLimit = () => Date.now() - TRASH_DAYS * 86400000;
+
+  function readDraftTrash() {
+    try {
+      const items = JSON.parse(localStorage.getItem(DRAFT_TRASH_KEY) || "[]");
+      return Array.isArray(items) ? items.filter((item) => item && new Date(item.deletedAt).getTime() > trashLimit()) : [];
+    } catch (_) { return []; }
+  }
+
+  function writeDraftTrash(items) {
+    try { localStorage.setItem(DRAFT_TRASH_KEY, JSON.stringify(items)); return true; } catch (_) { return false; }
+  }
+
+  // 보관에 실패하면 임시저장도 지우지 않습니다.
+  function trashDraft(key, auto) {
+    const drafts = readDrafts();
+    if (!key || !drafts[key]) return true;
+    const item = {...drafts[key], id:Date.now() + "-" + Math.random().toString(36).slice(2, 8), key, auto:Boolean(auto), deletedAt:new Date().toISOString()};
+    if (!writeDraftTrash([item, ...readDraftTrash()])) {
+      setStatus("trash-status", "브라우저 저장 공간이 부족해 보관함에 넣지 못했습니다. 임시저장은 지우지 않았습니다.", true);
+      return false;
+    }
+    delete drafts[key];
+    writeDrafts(drafts);
+    renderDrafts();
+    renderTrash();
+    return true;
+  }
+
+  function restoreDraft(id) {
+    const items = readDraftTrash(), item = items.find((entry) => entry.id === id);
+    if (!item) { renderTrash(); return; }
+    const {id:_, key, auto, deletedAt, ...draft} = item;
+    const drafts = readDrafts();
+    const taken = Boolean(drafts[key]) || key === draftKey;
+    drafts[taken ? "new:" + Date.now() : key] = taken ? {...draft, path:"", sha:""} : draft;
+    if (!writeDrafts(drafts)) { setStatus("trash-status", "브라우저 저장 공간이 부족해 되살리지 못했습니다.", true); return; }
+    writeDraftTrash(items.filter((entry) => entry.id !== id));
+    setStatus("trash-status", "‘임시저장한 글’ 목록으로 되살렸습니다.");
+    renderDrafts();
+    renderTrash();
+  }
+
+  async function loadDeletedPosts() {
+    try {
+      const since = new Date(trashLimit()).toISOString();
+      const commits = [];
+      for (let page = 1; page <= 5; page++) {
+        const batch = await request("/repos/" + REPO + "/commits?sha=" + BRANCH + "&path=_posts&per_page=100&page=" + page + "&since=" + encodeURIComponent(since), token);
+        commits.push(...batch);
+        if (batch.length < 100) break;
+      }
+      const found = new Map();
+      for (const entry of commits.filter((item) => !/^(Add|Update|Restore) post: /.test(item.commit.message))) {
+        const detail = await request("/repos/" + REPO + "/commits/" + entry.sha, token);
+        const parent = detail.parents && detail.parents[0] && detail.parents[0].sha;
+        for (const file of parent ? detail.files || [] : []) {
+          if (file.status !== "removed" || !/^_posts\/.+\.md$/.test(file.filename) || found.has(file.filename)) continue;
+          const data = await request(apiContentsPath(file.filename, false) + "?ref=" + parent, token);
+          found.set(file.filename, deletedPost(file.filename, decodeBase64(data.content || ""), parent, entry.commit.committer.date));
+        }
+      }
+      // 방금 지운 글은 GitHub 목록에 늦게 나타날 수 있어 화면에 있던 것을 남깁니다.
+      const recent = deletedPosts.filter((item) => !found.has(item.path) && Date.now() - new Date(item.deletedAt).getTime() < 300000);
+      deletedPosts = [...recent, ...found.values()];
+      renderTrash();
+    } catch (error) {
+      setStatus("trash-status", "올렸던 글의 보관함을 불러오지 못했습니다. " + error.message, true);
+    }
+  }
+
+  function deletedPost(path, markdown, parent, deletedAt) {
+    return {path, markdown, parent, deletedAt, title:getFrontMatterValue(markdown, "title") || path.replace(/^_posts\//, "")};
+  }
+
+  async function restorePost(item) {
+    if (busy || !token) return;
+    const confirmed = await confirmAction({title:"‘" + item.title + "’ 글을 되살릴까요?", message:"글과 사진이 블로그에 다시 공개됩니다. 주소는 지우기 전과 같습니다.", action:"글 되살리기"});
+    if (!confirmed || busy || !token) return;
+    busy = true;
+    setStatus("trash-status", "글을 되살리고 있습니다.");
+    try {
+      const existed = async (path) => {
+        try { return (await request(apiContentsPath(path, false) + "?ref=" + item.parent, token)).sha; }
+        catch (error) { if (error.status === 404) return ""; throw error; }
+      };
+      const images = [];
+      let missing = 0;
+      for (const path of new Set(postImages(item.markdown))) {
+        const sha = await existed(path);
+        if (sha) images.push({path, sha}); else missing++;
+      }
+      await commitFiles("Restore post: " + item.title, {path:item.path, sha:await existed(item.path), mustBeNew:true}, images, [], () => {});
+      deletedPosts = deletedPosts.filter((entry) => entry !== item);
+      renderTrash();
+      setStatus("trash-status", missing ? "글을 되살렸지만 사진 " + missing + "장은 찾지 못했습니다." : "글을 되살렸습니다. 배포가 끝나면 블로그에 다시 나타납니다.", Boolean(missing));
+      await loadPosts(true);
+    } catch (error) {
+      setStatus("trash-status", error.message || "글을 되살리지 못했습니다.", true);
+    } finally { busy = false; }
+  }
+
+  function renderTrash() {
+    const live = new Set(loadedPosts.map((post) => post.path));
+    const items = [
+      ...deletedPosts.filter((item) => !live.has(item.path) && new Date(item.deletedAt).getTime() > trashLimit()).map((item) => ({...item, kind:"올렸던 글", restore:() => restorePost(item)})),
+      ...readDraftTrash().map((item) => ({...item, kind:"임시저장", restore:() => { if (!busy) restoreDraft(item.id); }, purge:async () => {
+        if (busy || !await confirmAction({title:"‘" + ((item.title || "").trim() || "제목 없는 글") + "’을(를) 완전히 지울까요?", message:"보관함에서도 사라지며, 되돌릴 수 없습니다.", action:"완전히 삭제", danger:true})) return;
+        writeDraftTrash(readDraftTrash().filter((entry) => entry.id !== item.id));
+        setStatus("trash-status", "");
+        renderTrash();
+      }}))
+    ].sort((a, b) => b.deletedAt.localeCompare(a.deletedAt));
+    if (!items.length) {
+      const empty = document.createElement("p");
+      empty.className = "empty";
+      empty.textContent = "보관 중인 글이 없습니다.";
+      byId("trash-list").replaceChildren(empty);
+      return;
+    }
+    byId("trash-list").replaceChildren(...items.map((item) => {
+      const row = document.createElement("article");
+      row.className = "post-row";
+      const text = document.createElement("div");
+      const heading = document.createElement("h3");
+      heading.textContent = (item.title || "").trim() || "제목 없는 글";
+      const meta = document.createElement("p");
+      meta.className = "post-meta";
+      const days = Math.ceil((new Date(item.deletedAt).getTime() - trashLimit()) / 86400000);
+      meta.textContent = item.kind + " · " + formatTimestamp(item.deletedAt) + " 삭제 · " + days + "일 남음";
+      text.append(heading, meta);
+      const actions = document.createElement("div");
+      actions.className = "row-actions";
+      const button = (label, className, action) => {
+        const node = document.createElement("button");
+        node.type = "button";
+        node.className = className;
+        node.textContent = label;
+        node.addEventListener("click", action);
+        actions.append(node);
+      };
+      button("되살리기", "edit", item.restore);
+      if (item.purge) button("완전히 삭제", "delete", item.purge);
+      row.append(text, actions);
+      return row;
+    }));
   }
 
   function renderDrafts() {
@@ -631,10 +800,12 @@ permalink: /admin.html
       remove.addEventListener("click", async () => {
         if (busy) return;
         const confirmed = await confirmAction({title:"‘" + heading.textContent + "’ 임시저장을 지울까요?", action:"임시저장 삭제", danger:true,
-          message:(key === draftKey ? "지금 쓰고 있는 내용도 함께 지워집니다. " : "") + "지운 임시저장은 되돌릴 수 없습니다." + (draft.path ? " 이미 올린 글은 그대로 남습니다." : "")});
+          message:(key === draftKey ? "지금 쓰고 있는 내용도 함께 지워집니다. " : "") + "14일 동안 보관함에서 되살릴 수 있습니다." + (draft.path ? " 이미 올린 글은 그대로 남습니다." : "")});
         if (!confirmed) return;
+        if (key === draftKey) flushDraft();
+        if (!trashDraft(key)) return;
         if (key === draftKey) resetEditor();
-        removeDraft(key);
+        renderDrafts();
       });
       actions.append(remove);
       row.append(text, actions);
@@ -735,15 +906,21 @@ permalink: /admin.html
       const current = await request(apiContentsPath(post.path, false) + "?ref=" + head, token);
       if (current.sha !== post.expectedSha) throw new Error("글이 다른 변경으로 갱신되어 저장하지 못했습니다. 목록을 새로고침한 뒤 다시 수정해 주세요.");
     }
+    if (post.mustBeNew) {
+      if (!post.sha) throw new Error("지우기 전 글을 찾지 못했습니다.");
+      const current = await request(apiContentsPath(post.path, false) + "?ref=" + head, token).catch((error) => { if (error.status === 404) return null; throw error; });
+      if (current) throw new Error("같은 주소의 글이 이미 있습니다. 새로고침해 확인해 주세요.");
+    }
     const base = (await request(git + "/commits/" + head, token)).tree.sha;
     const entry = (path, sha) => ({path, mode:"100644", type:"blob", sha});
     const tree = removed.map((path) => entry(path, null));
     for (let i = 0; i < images.length; i++) {
+      if (images[i].sha) { tree.push(entry(images[i].path, images[i].sha)); continue; }
       onProgress("사진을 올리고 있습니다. (" + (i + 1) + "/" + images.length + ")");
       const blob = await request(git + "/blobs", token, {method:"POST", body:{content:await blobToBase64(images[i].blob), encoding:"base64"}});
       tree.push(entry(images[i].path, blob.sha));
     }
-    let postSha = null;
+    let postSha = post.sha || null;
     if (post.text !== undefined) postSha = (await request(git + "/blobs", token, {method:"POST", body:{content:post.text, encoding:"utf-8"}})).sha;
     tree.push(entry(post.path, postSha));
     onProgress("글을 저장하고 있습니다.");
@@ -835,16 +1012,19 @@ permalink: /admin.html
 
   async function deletePost(post) {
     if (busy || !token) return;
-    const confirmed = await confirmAction({title:"‘" + post.title + "’ 글을 삭제할까요?", message:"블로그에서 글이 사라지고, 다른 글에서 쓰지 않는 사진도 함께 지워집니다. 이 화면에서는 되돌릴 수 없습니다.", action:"글 삭제", danger:true});
+    const confirmed = await confirmAction({title:"‘" + post.title + "’ 글을 삭제할까요?", message:"블로그에서 글과 사진이 사라집니다. 14일 동안 보관함에서 사진까지 함께 되살릴 수 있습니다.", action:"글 삭제", danger:true});
     if (!confirmed || busy || !token) return;
     busy = true;
     setStatus("list-status", "글을 삭제하고 있습니다.");
     try {
       const message = "Delete post: " + post.title;
       const unused = await unusedImages(post, "");
-      if (unused.length) await commitFiles(message, {path:post.path, expectedSha:post.sha}, [], unused, () => {});
-      else await request(apiContentsPath(post.path, false), token, {method:"DELETE", body:{message, sha:post.sha, branch:BRANCH}});
-      setStatus("list-status", "글을 삭제했습니다. Pages 게시 후 목록에서 사라집니다.");
+      const removed = unused.length ? await commitFiles(message, {path:post.path, expectedSha:post.sha}, [], unused, () => {})
+        : await request(apiContentsPath(post.path, false), token, {method:"DELETE", body:{message, sha:post.sha, branch:BRANCH}});
+      const parent = removed && removed.commit && removed.commit.parents && removed.commit.parents[0];
+      if (parent && post.markdown) deletedPosts = [deletedPost(post.path, post.markdown, parent.sha, new Date().toISOString()), ...deletedPosts.filter((item) => item.path !== post.path)];
+      loadedPosts = loadedPosts.filter((item) => item.path !== post.path);
+      renderTrash();
       await loadPosts();
     } catch (error) {
       setStatus("list-status", error.message || "글을 삭제하지 못했습니다.", true);
@@ -862,6 +1042,7 @@ permalink: /admin.html
     resetEditor();
     byId("post-list").replaceChildren();
     loadedPosts = [];
+    deletedPosts = [];
     editor.hidden = true;
     loginPanel.hidden = false;
     setStatus("login-status", "로그아웃했습니다. 입력했던 토큰을 지웠습니다.");
@@ -884,10 +1065,10 @@ permalink: /admin.html
   byId("cancel-edit").addEventListener("click", async () => {
     if (busy) return;
     flushDraft();
-    if (!await confirmAction({title:"수정을 취소할까요?", message:"수정하던 내용과 이 글의 임시저장이 지워집니다. 이미 올린 글은 그대로 남습니다.", action:"수정 취소하기", danger:true})) return;
-    const key = draftKey;
+    if (!await confirmAction({title:"수정을 취소할까요?", message:"이미 올린 글은 그대로 남습니다. 수정하던 내용은 14일 동안 보관함에서 되살릴 수 있습니다.", action:"수정 취소하기", danger:true})) return;
+    if (!trashDraft(draftKey)) return;
     resetEditor();
-    removeDraft(key);
+    renderDrafts();
     setStatus("write-status", "수정을 취소했습니다.");
   });
   byId("post-form").addEventListener("input", scheduleDraft);
