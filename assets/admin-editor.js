@@ -168,10 +168,29 @@ function createBodyEditor(root, options) {
   const blocks = () => Array.from(root.children).filter((node) => isText(node) || isPhoto(node));
   const texts = () => blocks().filter(isText);
 
+  // 칸 크기나 커서가 바뀌는 동안에도 보고 있던 화면 위치를 지킵니다.
+  function keepView(action) {
+    const left = window.scrollX, top = window.scrollY;
+    const result = action();
+    if (window.scrollX !== left || window.scrollY !== top) window.scrollTo({left, top, behavior:"instant"});
+    return result;
+  }
+
+  // 사진이 화면 밖에 들어갔을 때만 보일 만큼 움직입니다.
+  function reveal(figure) {
+    const box = figure.getBoundingClientRect(), edge = 80;
+    let move = 0;
+    if (box.top > window.innerHeight - 2 * edge) move = Math.min(box.bottom - window.innerHeight + edge, box.top - edge);
+    else if (box.bottom < edge) move = box.top - edge;
+    if (move) window.scrollBy({top:move, behavior:"instant"});
+  }
+
   function grow(area) {
     if (CSS.supports("field-sizing", "content")) return;
-    area.style.height = "auto";
-    area.style.height = area.scrollHeight + "px";
+    keepView(() => {
+      area.style.height = "auto";
+      area.style.height = area.scrollHeight + "px";
+    });
   }
 
   function changed() {
@@ -224,8 +243,13 @@ function createBodyEditor(root, options) {
     missing.className = "photo-missing";
     missing.hidden = true;
     missing.textContent = "사진을 불러올 수 없습니다. 삭제하고 다시 넣어 주세요.";
-    image.addEventListener("error", () => { image.hidden = true; missing.hidden = false; });
-    options.resolve(photo.src).then((url) => { if (url) image.src = url; else { image.hidden = true; missing.hidden = false; } });
+    // 사진 높이가 정해진 뒤에 글에 넣을 수 있도록 다 읽었는지 알려 줍니다.
+    photo.ready = new Promise((resolve) => {
+      const fail = () => { image.hidden = true; missing.hidden = false; resolve(); };
+      image.addEventListener("load", resolve);
+      image.addEventListener("error", fail);
+      options.resolve(photo.src).then((url) => { if (url) image.src = url; else fail(); });
+    });
 
     const tools = document.createElement("div");
     tools.className = "photo-tools";
@@ -281,10 +305,11 @@ function createBodyEditor(root, options) {
     return figure;
   }
 
-  function caret(area, position) {
-    area.focus();
+  // 커서 자리를 먼저 정합니다. 새 글 칸은 커서가 끝에 있어, 먼저 focus 하면 화면이 맨 아래로 내려갑니다.
+  function caret(area, position, focusOptions) {
     const at = Math.min(position, area.value.length);
     area.setSelectionRange(at, at);
+    area.focus(focusOptions);
   }
 
   // 사진 앞뒤에는 늘 글 칸이 하나씩 있도록 맞춥니다.
@@ -299,7 +324,7 @@ function createBodyEditor(root, options) {
         node.value = [head, tail].filter(Boolean).join("\n\n");
         if (active === next) active = node;
         next.remove();
-        if (focused) caret(node, (head && tail ? head.length + 2 : head.length) + position);
+        if (focused) caret(node, (head && tail ? head.length + 2 : head.length) + position, {preventScroll:true});
         node = node.previousElementSibling || root.firstElementChild;
         if (isText(node) && isText(node.nextElementSibling)) continue;
       } else if (isPhoto(node) && !isText(next)) node.after(textBlock(""));
@@ -351,9 +376,11 @@ function createBodyEditor(root, options) {
     if (!await options.confirmRemove() || !figure.isConnected) return;
     const before = getValue(), previous = figure.previousElementSibling;
     const position = trimLines(previous.value).length;
-    figure.remove();
-    tidy();
-    caret(previous, position);
+    keepView(() => {
+      figure.remove();
+      tidy();
+      caret(previous, position, {preventScroll:true});
+    });
     changed();
     undoValue = before;
     undoBar.hidden = false;
@@ -373,13 +400,18 @@ function createBodyEditor(root, options) {
         added.push(photoBlock({caption:"", src:"draft-image:" + saved.id, size:"", shown:true}));
       } catch (error) { errors.push(error.message); }
     }
-    root.inert = false;
     if (added.length) {
-      if (area.isConnected) caret(place(added, area, offset), 0);
-      else { root.append(...added); tidy(); }
+      await Promise.all(added.map((figure) => photos.get(figure).ready));
+      keepView(() => {
+        if (area.isConnected) place(added, area, offset);
+        else { root.append(...added); tidy(); }
+      });
+      reveal(added[0]);
       changed();
       options.onPhotoAdded();
     }
+    root.inert = false;
+    if (added.length && area.isConnected) caret(added[added.length - 1].nextElementSibling, 0, {preventScroll:true});
     if (errors.length) options.onStatus(errors.join(" "), true);
     else if (!kept) options.onStatus("사진을 넣었지만 이 브라우저에 보관하지 못했습니다. 창을 닫기 전에 글을 저장해 주세요.", true);
     else options.onStatus("사진을 넣었습니다. 글을 저장하기 전까지는 공개되지 않습니다.");
@@ -454,7 +486,7 @@ function createBodyEditor(root, options) {
   undoButton.type = "button";
   undoButton.className = "tool";
   undoButton.textContent = "되돌리기";
-  undoButton.addEventListener("click", () => { setValue(undoValue); changed(); });
+  undoButton.addEventListener("click", () => { keepView(() => setValue(undoValue)); changed(); });
   undoBar.append("사진을 뺐습니다. ", undoButton);
   root.after(undoBar);
 
