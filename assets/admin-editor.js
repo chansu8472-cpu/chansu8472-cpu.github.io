@@ -167,7 +167,8 @@ function createBodyEditor(root, options) {
   const undoBar = document.createElement("p");
   undoBar.className = "undo-bar";
   undoBar.hidden = true;
-  let active = null, dragged = null, undoValue = null, selected = null;
+  let active = null, dragged = null, selected = null, allFrom = null;
+  let history = [], position = -1, lastTyped = 0;
 
   const isText = (node) => Boolean(node) && node.tagName === "TEXTAREA";
   const isPhoto = (node) => Boolean(node) && photos.has(node);
@@ -210,10 +211,145 @@ function createBodyEditor(root, options) {
     if (selected && event.target instanceof Element && !selected.contains(event.target) && !event.target.closest("dialog")) select(null);
   });
 
-  function changed() {
+  function changed(typing) {
+    undoBar.hidden = true;
+    remember(typing);
+    options.onChange();
+  }
+
+  /* 되돌리기: 사진을 넣고 빼는 일은 브라우저가 되돌리지 못하므로 본문 전체를 단계별로 기억합니다. */
+  function snapshot() {
+    const list = blocks(), focused = list.indexOf(document.activeElement), area = list[focused];
+    return {
+      parts:list.map((node) => isText(node) ? node.value : (({caption, src, size, shown}) => ({caption, src, size, shown}))(photos.get(node))),
+      focus:isText(area) ? {index:focused, start:area.selectionStart, end:area.selectionEnd} : null
+    };
+  }
+
+  function remember(typing) {
+    const state = snapshot(), now = Date.now();
+    if (position >= 0 && JSON.stringify(history[position].parts) === JSON.stringify(state.parts)) return;
+    // 이어서 친 글자는 한 단계로 묶습니다.
+    if (typing && now - lastTyped < 800 && position === history.length - 1 && position > 0) history[position] = state;
+    else {
+      history = history.slice(Math.max(0, position - 198), position + 1);
+      history.push(state);
+      position = history.length - 1;
+    }
+    lastTyped = typing ? now : 0;
+  }
+
+  function stepHistory(step) {
+    const state = history[position + step];
+    if (!state) return;
+    position += step;
+    lastTyped = 0;
+    const current = snapshot().parts;
+    const samePhotos = current.length === state.parts.length && current.every((part, i) => typeof part === "string" ? typeof state.parts[i] === "string" : JSON.stringify(part) === JSON.stringify(state.parts[i]));
+    const changedAt = state.parts.findIndex((part, i) => JSON.stringify(part) !== JSON.stringify(current[i]));
+    keepView(() => {
+      clearAll();
+      if (samePhotos) blocks().forEach((node, i) => { if (isText(node) && node.value !== state.parts[i]) { node.value = state.parts[i]; grow(node); } });
+      else render(state.parts);
+      const list = blocks(), target = state.focus ? list[state.focus.index] : null;
+      if (isText(target)) {
+        target.setSelectionRange(state.focus.start, state.focus.end);
+        target.focus({preventScroll:true});
+      } else texts()[0].focus({preventScroll:true});
+    });
+    const node = blocks()[changedAt];
+    if (node && !samePhotos) (isPhoto(node) ? photos.get(node).ready : Promise.resolve()).then(() => { if (node.isConnected) reveal(node); });
     undoBar.hidden = true;
     options.onChange();
   }
+
+  /* 전체 선택: 글 칸이 사진을 사이에 두고 나뉘어 있어, 모든 칸과 사진을 함께 고른 상태를 따로 둡니다.
+     실제 커서는 한 칸(allFrom)에 남겨서 한글 입력도 그대로 받습니다. */
+  function selectAll(area) {
+    select(null);
+    allFrom = area;
+    area.focus({preventScroll:true});
+    area.select();
+    root.classList.add("all-selected");
+  }
+
+  function clearAll() {
+    allFrom = null;
+    root.classList.remove("all-selected");
+  }
+
+  // 커서가 있는 칸만 남기고 나머지를 지웁니다. 그 칸의 내용은 이어지는 입력이 바꿉니다.
+  function keepOnly(area) {
+    const count = blocks().filter(isPhoto).length;
+    clearAll();
+    keepView(() => {
+      blocks().forEach((node) => { if (node !== area) node.remove(); });
+      tidy();
+    });
+    lastTyped = 0;
+    return count;
+  }
+
+  function offerUndo(count) {
+    undoText.textContent = count ? "사진 " + count + "장도 함께 지웠습니다. " : "본문을 모두 지웠습니다. ";
+    undoBar.hidden = false;
+  }
+
+  function deleteAll() {
+    const area = allFrom, count = keepOnly(area);
+    area.value = "";
+    grow(area);
+    area.focus();
+    changed();
+    offerUndo(count);
+    return area;
+  }
+
+  root.addEventListener("keydown", async (event) => {
+    if (event.isComposing) return;
+    const key = event.key.toLowerCase(), command = (event.ctrlKey || event.metaKey) && !event.altKey;
+    const inCaption = event.target.classList.contains("photo-caption");
+    if (command && (key === "z" || key === "y")) {
+      event.preventDefault();
+      event.stopPropagation();
+      stepHistory(key === "y" || event.shiftKey ? 1 : -1);
+    } else if (command && key === "a" && !inCaption && blocks().some(isPhoto)) {
+      event.preventDefault();
+      event.stopPropagation();
+      selectAll(isText(event.target) ? event.target : texts()[0]);
+    } else if (allFrom && !command && !event.altKey) {
+      if (key === "backspace" || key === "delete") {
+        event.preventDefault();
+        event.stopPropagation();
+        if (await options.confirmRemoveAll(blocks().filter(isPhoto).length) && allFrom) deleteAll();
+      } else if (["arrowleft", "arrowup", "home", "arrowright", "arrowdown", "end", "escape"].includes(key)) {
+        event.preventDefault();
+        event.stopPropagation();
+        const area = allFrom, list = texts();
+        clearAll();
+        if (key === "escape") caret(area, area.selectionEnd, {preventScroll:true});
+        else if (["arrowleft", "arrowup", "home"].includes(key)) caret(list[0], 0);
+        else caret(list[list.length - 1], Infinity);
+      }
+    }
+  }, true);
+  root.addEventListener("beforeinput", (event) => {
+    if (event.inputType === "historyUndo" || event.inputType === "historyRedo") {
+      event.preventDefault();
+      stepHistory(event.inputType === "historyUndo" ? -1 : 1);
+    } else if (allFrom && event.target === allFrom) replacedPhotos = keepOnly(allFrom);
+  });
+  let replacedPhotos = 0;
+  for (const type of ["copy", "cut"]) root.addEventListener(type, (event) => {
+    if (!allFrom) return;
+    event.preventDefault();
+    event.clipboardData.setData("text/plain", getValue());
+    if (type === "cut") deleteAll();
+  });
+  for (const type of ["pointerdown", "focusin"]) document.addEventListener(type, (event) => {
+    if (!allFrom || !(event.target instanceof Element) || event.target.closest("dialog")) return;
+    if (type === "focusin" ? event.target !== allFrom : !event.target.closest(".toolbar")) clearAll();
+  });
 
   function textBlock(value) {
     const area = document.createElement("textarea");
@@ -222,14 +358,29 @@ function createBodyEditor(root, options) {
     area.value = value;
     area.setAttribute("aria-label", "글 내용");
     area.addEventListener("focus", () => { active = area; });
-    area.addEventListener("input", () => { grow(area); changed(); });
+    area.addEventListener("input", (event) => {
+      grow(area);
+      changed(Boolean(event.inputType));
+      if (replacedPhotos) offerUndo(replacedPhotos);
+      replacedPhotos = 0;
+    });
     area.addEventListener("keydown", moveBetweenBlocks);
     area.addEventListener("paste", (event) => {
       const data = event.clipboardData;
       const files = Array.from(data.files).filter((file) => file.type.startsWith("image/"));
-      if (!files.length || data.getData("text/plain")) return;
-      event.preventDefault();
-      addFiles(files);
+      const text = data.getData("text/plain");
+      if (text) {
+        // 이 편집기에서 복사한 사진은 다시 사진으로 붙여 넣습니다.
+        const parts = parseBody(text), inFence = !allFrom && fenceRanges(area.value).some(([from, to]) => area.selectionStart > from && area.selectionStart < to);
+        if (parts.length === 1 || inFence) return;
+        event.preventDefault();
+        if (allFrom) deleteAll();
+        insertParts(area, parts);
+      } else if (files.length) {
+        event.preventDefault();
+        if (allFrom) deleteAll();
+        addFiles(files);
+      }
     });
     return area;
   }
@@ -344,7 +495,7 @@ function createBodyEditor(root, options) {
     caption.maxLength = 200;
     caption.placeholder = "사진 설명 (선택)";
     caption.setAttribute("aria-label", "사진 설명");
-    caption.addEventListener("input", () => { photo.caption = caption.value; photo.shown = true; changed(); });
+    caption.addEventListener("input", () => { photo.caption = caption.value; photo.shown = true; changed(true); });
     caption.addEventListener("keydown", (event) => {
       if (event.key === "Enter" && !event.isComposing) { event.preventDefault(); figure.nextElementSibling.focus(); }
     });
@@ -432,6 +583,23 @@ function createBodyEditor(root, options) {
     return nodes[nodes.length - 1].nextElementSibling;
   }
 
+  async function insertParts(area, parts) {
+    const head = area.value.slice(0, area.selectionStart), tail = area.value.slice(area.selectionEnd);
+    const nodes = parts.slice(1).map((part) => typeof part === "string" ? textBlock(trimLines(part)) : photoBlock(part));
+    const last = nodes[nodes.length - 1], end = last.value.length;
+    last.value += tail;
+    await Promise.all(nodes.filter(isPhoto).map((node) => photos.get(node).ready));
+    if (!area.isConnected) return;
+    keepView(() => {
+      area.value = head + parts[0].trimEnd();
+      area.after(...nodes);
+      tidy();
+      caret(last, end, {preventScroll:true});
+    });
+    reveal(nodes.filter(isPhoto).pop());
+    changed();
+  }
+
   function shift(figure, direction) {
     const list = blocks(), index = list.indexOf(figure), area = list[index + direction];
     const text = area.value;
@@ -453,7 +621,7 @@ function createBodyEditor(root, options) {
 
   async function removePhoto(figure) {
     if (!await options.confirmRemove() || !figure.isConnected) return;
-    const before = getValue(), previous = figure.previousElementSibling;
+    const previous = figure.previousElementSibling;
     const position = trimLines(previous.value).length;
     keepView(() => {
       figure.remove();
@@ -461,13 +629,14 @@ function createBodyEditor(root, options) {
       caret(previous, position, {preventScroll:true});
     });
     changed();
-    undoValue = before;
+    undoText.textContent = "사진을 뺐습니다. ";
     undoBar.hidden = false;
   }
 
   async function addFiles(files, target) {
     const area = target ? target.area : active;
     const offset = target ? target.offset : area.selectionEnd;
+    clearAll();
     options.onStatus(files.length > 1 ? "사진 " + files.length + "장을 준비하고 있습니다." : "사진을 준비하고 있습니다.");
     root.inert = true;
     const added = [], errors = [];
@@ -565,25 +734,35 @@ function createBodyEditor(root, options) {
   undoButton.type = "button";
   undoButton.className = "tool";
   undoButton.textContent = "되돌리기";
-  undoButton.addEventListener("click", () => { keepView(() => setValue(undoValue)); changed(); });
-  undoBar.append("사진을 뺐습니다. ", undoButton);
+  undoButton.addEventListener("click", () => stepHistory(-1));
+  const undoText = document.createElement("span");
+  undoBar.append(undoText, undoButton);
   root.after(undoBar);
 
   function getValue() {
     return joinBody(blocks().map((node) => isText(node) ? node.value : photos.get(node)));
   }
 
-  function setValue(source) {
+  function render(parts) {
     select(null);
+    clearAll();
     active = null;
-    undoBar.hidden = true;
-    root.replaceChildren(...parseBody(source).map((part) => typeof part === "string" ? textBlock(joinBody([part])) : photoBlock(part)), marker);
-    texts().forEach((area, _, list) => { if (list.length > 1) area.value = trimLines(area.value); });
+    root.replaceChildren(...parts.map((part) => typeof part === "string" ? textBlock(part) : photoBlock({...part})), marker);
     tidy();
   }
 
+  // 다른 글을 열 때 씁니다. 앞 글의 되돌리기 기록은 이어지지 않습니다.
+  function setValue(source) {
+    const parts = parseBody(source);
+    undoBar.hidden = true;
+    render(parts.length > 1 ? parts.map((part) => typeof part === "string" ? trimLines(part) : part) : parts);
+    history = [snapshot()];
+    position = 0;
+    lastTyped = 0;
+  }
+
   setValue("");
-  return {getValue, setValue, addFiles, activeText:() => active};
+  return {getValue, setValue, addFiles, activeText:() => active, isAllSelected:() => Boolean(allFrom)};
 }
 
 /* ---------- 미리보기 ---------- */
