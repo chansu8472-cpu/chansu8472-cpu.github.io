@@ -1,0 +1,1 @@
+{% if include.tags.size > 0 %}<span class="tags">{% for tag in include.tags %}<span class="tag">#{{ tag | escape }}</span>{% endfor %}</span>{% endif %}

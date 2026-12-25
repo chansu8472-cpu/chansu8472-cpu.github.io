@@ -64,6 +64,9 @@ a{color:inherit;text-decoration:none}
 .post:hover h3{color:var(--violet-soft)}
 .post p{margin:0;color:var(--muted);font-size:.92rem}
 .post .where{color:var(--sky);font-size:.83rem}
+.post .tags{grid-column:2;margin-top:6px}
+.post mark{background:rgba(167,139,250,.32);color:inherit;border-radius:3px}
+.posts .empty{margin:22px 0}
 .empty{margin:0;padding:34px 20px;border:1px dashed var(--line-strong);border-radius:12px;color:var(--muted);text-align:center;font-size:.95rem}
 
 /* 카테고리 페이지 */
@@ -71,10 +74,12 @@ a{color:inherit;text-decoration:none}
 .page-head h1{margin:0 0 6px;font-size:clamp(1.9rem,5vw,2.8rem);line-height:1.25;letter-spacing:-.04em}
 .page-head p{margin:0;color:var(--soft)}
 .quick{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 26px}
-.quick a{padding:7px 14px;border:1px solid var(--line);border-radius:99px;color:var(--soft);font-size:.9rem;transition:border-color .15s}
-.quick a:hover{border-color:var(--violet)}
-.quick a[aria-current]{border-color:var(--violet);background:var(--violet);color:#120c26;font-weight:700}
+.quick a,.quick button{padding:7px 14px;border:1px solid var(--line);border-radius:99px;color:var(--soft);font-size:.9rem;transition:border-color .15s}
+.quick a:hover,.quick button:hover{border-color:var(--violet)}
+.quick button{background:none;font-family:inherit;cursor:pointer}
+.quick a[aria-current],.quick button[aria-pressed=true]{border-color:var(--violet);background:var(--violet);color:#120c26;font-weight:700}
 .archive-tools{display:grid;grid-template-columns:minmax(0,1fr) minmax(190px,.35fr);gap:12px;margin:0 0 22px}
+.search-tools{grid-template-columns:1fr}
 .archive-tools label{display:block;margin-bottom:6px;color:var(--muted);font-size:.85rem;font-weight:600}
 .archive-tools input,.archive-tools select{width:100%;min-height:44px;padding:9px 12px;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--ink);font:inherit}
 .archive-tools input:focus,.archive-tools select:focus{outline:2px solid var(--violet);outline-offset:1px}
@@ -89,6 +94,13 @@ a{color:inherit;text-decoration:none}
 .category:hover{color:#fff}
 .article>h1{margin:16px 0 10px;font-size:clamp(1.9rem,5vw,2.8rem);line-height:1.3;letter-spacing:-.04em;text-wrap:balance}
 .lede{margin:0;color:var(--soft);font-size:1.05rem}
+.post-info{display:flex;flex-wrap:wrap;gap:14px 40px;margin:22px 0 0;padding:16px 20px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+.post-info div{min-width:0}
+.post-info dt{color:var(--muted);font-size:.83rem}
+.post-info dd{margin:2px 0 0;font-weight:600;overflow-wrap:anywhere}
+.post-info a{color:var(--sky)}
+.post-tags{margin-top:16px}
+a.tag:hover{color:#fff}
 .toc{margin:30px 0 0;padding:16px 20px;border:1px solid var(--line);border-radius:12px;background:var(--card);font-size:.94rem}
 .toc summary{cursor:pointer;font-weight:700}
 .toc ol{margin:10px 0 2px;padding:0;list-style:none}
@@ -186,6 +198,9 @@ a{color:inherit;text-decoration:none}
 .card p{grid-column:2}
 .page-head,.article{padding-top:34px}
 .post{grid-template-columns:1fr;padding:16px 4px}
+.post .tags{grid-column:1}
+.topbar-tools{gap:10px;min-width:0}
+.back{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .post .date{grid-row:auto;padding:0}
 }
 @media(max-width:520px){.content img:is([style*="--w"],.w-33,.w-50,.w-75),.content figure:is([style*="--w"],.w-33,.w-50,.w-75) img{width:min(100%,calc(var(--w)*1.6%))}.archive-tools{grid-template-columns:1fr}.post-nav{gap:10px;margin-top:52px}.post-nav .near{grid-column:1/3;min-height:80px;font-size:1.02rem}.post-nav .none{display:none}.post-nav .go{min-height:60px;padding:12px;font-size:1rem}}

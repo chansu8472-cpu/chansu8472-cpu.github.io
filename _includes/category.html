@@ -1,0 +1,1 @@
+{% case include.id %}{% when "development" %}개발{% when "ctf-wargame" %}CTF/Wargame{% when "bug-bounty" %}Bug Bounty{% when "tech-writing" %}블로그/기술문서{% when "papers" %}논문/컨퍼런스{% when "activities" %}공모전/자격증{% else %}{{ include.id }}{% endcase %}

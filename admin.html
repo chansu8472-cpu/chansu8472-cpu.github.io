@@ -21,7 +21,7 @@ permalink: /admin.html
     .toolbar{display:flex;flex-wrap:wrap;gap:7px;margin:8px 0;padding:10px;border:1px solid var(--line);border-radius:9px;background:#05070d}.tool{margin:0;padding:7px 10px;background:#121626;color:var(--ink);border:1px solid var(--line);font-size:.82rem}.tool:hover{border-color:var(--purple);color:#d9ccff}.editor-hint{margin:6px 0;color:var(--muted);font-size:.8rem}
     .status{min-height:1.5em;margin:10px 0 0;color:#a5e1ff;font-size:.9rem}.error{color:#fda4af}.post-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 0;border-top:1px solid var(--line)}.post-row h3{margin:0;font-size:1rem}.post-meta{margin:3px 0 0;color:var(--muted);font-size:.8rem}.post-dates{margin:4px 0 0;color:#8793ad;font-size:.76rem;line-height:1.5}.sort-control{max-width:340px}.sort-control label{margin-top:12px}.empty{padding:16px;border:1px dashed var(--line);border-radius:8px;color:var(--muted)}.row-actions{display:flex;align-items:center;gap:8px;flex-shrink:0}.edit{margin:0;padding:7px 10px;background:#101927;color:#bae6fd;border:1px solid #25455c;font-size:.8rem}.foot{margin:34px 0;padding:18px 0;border-top:1px solid var(--line);color:var(--muted);font-size:.82rem}
     .fields{display:grid;grid-template-columns:minmax(0,1fr);gap:0 16px}
-    @media(min-width:800px){.fields{grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr)}}
+    @media(min-width:800px){.fields{grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr)}.info-fields{grid-template-columns:repeat(4,minmax(0,1fr))}}
     @media(min-width:1200px){#editor{display:grid;grid-template-columns:minmax(0,1fr) clamp(360px,27vw,560px);gap:20px;align-items:start}#editor .panel{margin-bottom:0}#editor .side .panel+.panel{margin-top:20px}#editor .post-row{align-items:flex-start;flex-direction:column;gap:10px}.sort-control{max-width:none}}
     @media(min-width:1500px){html{font-size:17.5px}}@media(min-width:2200px){html{font-size:21px}}
     .body-editor{position:relative;display:flex;flex-direction:column;min-height:max(320px,58vh);padding:6px;border:1px solid var(--line);border-radius:8px;background:#030408;cursor:text}.body-editor:focus-within{border-color:#7c6fe0}.body-editor[inert]{opacity:.6}
@@ -81,6 +81,13 @@ permalink: /admin.html
             <div><label for="date">작성 날짜</label><input id="date" name="date" type="date" required></div>
             </div>
             <div class="new-only"><label for="description">짧은 소개</label><input id="description" name="description" maxlength="180" placeholder="목록에 표시할 한 줄 소개"></div>
+            <div class="fields info-fields new-only">
+            <div><label for="tags">태그</label><input id="tags" name="tags" maxlength="200" placeholder="쉼표로 나누기: sudo, pwnable"></div>
+            <div><label for="difficulty">난이도</label><input id="difficulty" name="difficulty" maxlength="40" list="difficulty-list" placeholder="예: 쉬움"><datalist id="difficulty-list"><option value="쉬움"><option value="보통"><option value="어려움"></datalist></div>
+            <div><label for="source">출처</label><input id="source" name="source" maxlength="300" placeholder="대회, 사이트, 주소"></div>
+            <div><label for="tools">사용한 도구</label><input id="tools" name="tools" maxlength="200" placeholder="예: gdb, pwntools"></div>
+            </div>
+            <p class="editor-hint new-only">태그, 난이도, 출처, 도구는 적은 것만 글 위에 보입니다. 비워 두어도 됩니다.</p>
             <label id="body-label">글 내용</label>
             <div class="toolbar" role="toolbar" aria-label="글 서식 도구">
               <button id="photo-button" class="tool photo-add" type="button">사진</button><button class="tool" type="button" data-wrap="**" aria-label="굵게"><strong>B</strong> 굵게</button><button class="tool" type="button" data-wrap="*" aria-label="기울임"><em>I</em> 기울임</button><button class="tool" type="button" data-wrap="~~" aria-label="취소선"><s>S</s> 취소선</button><button class="tool" type="button" data-wrap="`" aria-label="인라인 코드">코드</button><button class="tool" type="button" data-prefix="## " aria-label="큰 제목">제목</button><button class="tool" type="button" data-prefix="### " aria-label="작은 제목">소제목</button><button class="tool" type="button" data-prefix="> " aria-label="인용">인용</button><button class="tool" type="button" data-prefix="- " aria-label="글머리 목록">• 목록</button><button class="tool" type="button" data-prefix="1. " aria-label="번호 목록">번호 목록</button><button class="tool" type="button" data-insert="[링크 이름](https://example.com)" aria-label="링크 삽입">링크</button><button class="tool" type="button" data-insert="```&#10;코드 입력&#10;```" aria-label="코드 블록">코드 블록</button><button class="tool" type="button" data-insert="| 항목 | 내용 |&#10;| --- | --- |&#10;| 예시 | 입력 |" aria-label="표 삽입">표</button><button class="tool" type="button" data-insert="&#10;---&#10;" aria-label="구분선 삽입">구분선</button>
@@ -258,10 +265,10 @@ permalink: /admin.html
   });
   async function showPreview() {
     let form = readForm();
-    if (continuingPost) form = {...form, title:continuingPost.title, category:continuingPost.category, date:continuingPost.date, description:continuingPost.description || "",
+    if (continuingPost) form = {...form, title:continuingPost.title, category:continuingPost.category, date:continuingPost.date, description:continuingPost.description || "", ...readInfo(continuingPost.markdown),
       body:getPostBody(continuingPost.markdown) + "\n\n" + partHeading(form.title.trim() || "제목 없는 글", form.date || localDate()) + "\n\n" + form.body};
     const frame = byId("preview-frame");
-    const html = await previewDocument({...form, title:form.title.trim(), description:form.description.trim(), category:CATEGORIES[form.category] || ""}, resolveImage);
+    const html = await previewDocument({...form, title:form.title.trim(), description:form.description.trim(), ...Object.fromEntries(INFO_FIELDS.map((field) => [field, form[field].trim()])), tags:splitTags(form.tags), category:CATEGORIES[form.category] || ""}, resolveImage);
     frame.onload = () => {
       const page = frame.contentDocument;
       enhancePost(page);
@@ -368,6 +375,23 @@ permalink: /admin.html
     const match = markdown.match(/^---\s*\r?\n[\s\S]*?\r?\n---\s*\r?\n?([\s\S]*)$/);
     return match ? match[1].replace(/\s+$/, "") : markdown;
   }
+
+  // 글 위에 보이는 정보입니다. 모두 비워 둘 수 있습니다.
+  const INFO_FIELDS = ["tags", "difficulty", "source", "tools"];
+  const splitTags = (text) => {
+    const seen = new Set();
+    return (text || "").split(",").map((tag) => tag.trim().replace(/^#+/, "").trim()).filter((tag) => tag && !seen.has(tag.toLowerCase()) && seen.add(tag.toLowerCase()));
+  };
+  function readInfo(markdown) {
+    const info = {};
+    for (const field of INFO_FIELDS) info[field] = getFrontMatterValue(markdown, field);
+    const match = markdown.match(/^---\s*\r?\n([\s\S]*?)\r?\n---/);
+    const list = match && match[1].match(/^tags:[ \t]*\[(.*)\][ \t]*$/m);
+    if (list) info.tags = Array.from(list[1].matchAll(/'((?:[^']|'')*)'|"([^"]*)"|([^,\s][^,]*)/g), (item) => (item[1] !== undefined ? item[1].replace(/''/g, "'") : item[2] !== undefined ? item[2] : item[3]).trim()).filter(Boolean).join(", ");
+    return info;
+  }
+  const readInfoForm = () => Object.fromEntries(INFO_FIELDS.map((field) => [field, byId(field).value]));
+  const infoLine = (field, value) => !value.trim() ? "" : field === "tags" ? (splitTags(value).length ? "[" + splitTags(value).map(quoteYaml).join(", ") + "]" : "") : quoteYaml(value.trim());
 
   function updateFrontMatter(markdown, fields, replacementBody) {
     const match = markdown.match(/^(---\s*\r?\n)([\s\S]*?)(\r?\n---\s*\r?\n?)([\s\S]*)$/);
@@ -587,14 +611,15 @@ permalink: /admin.html
   }
 
   function readForm() {
-    return {title:byId("title").value, category:byId("category").value, date:byId("date").value, description:byId("description").value, body:bodyEditor.getValue()};
+    return {title:byId("title").value, category:byId("category").value, date:byId("date").value, description:byId("description").value, ...readInfoForm(), body:bodyEditor.getValue()};
   }
 
   function hasDraftContent(form) {
-    if (!editingPost) return Boolean(form.title.trim() || form.description.trim() || form.body.trim());
+    if (!editingPost) return Boolean(form.title.trim() || form.description.trim() || INFO_FIELDS.some((field) => form[field].trim()) || form.body.trim());
+    const info = readInfo(editingPost.markdown);
     return form.title !== (getFrontMatterValue(editingPost.markdown, "title") || editingPost.title)
       || form.category !== (editingPost.category || "development") || form.date !== editingPost.date
-      || form.description !== editingPost.description || form.body !== normalizeBody(bodyForEditor(getPostBody(editingPost.markdown)));
+      || form.description !== editingPost.description || INFO_FIELDS.some((field) => form[field] !== info[field]) || form.body !== normalizeBody(bodyForEditor(getPostBody(editingPost.markdown)));
   }
 
   function saveDraft() {
@@ -795,7 +820,7 @@ permalink: /admin.html
 
   const hex = (buffer) => Array.from(new Uint8Array(buffer), (byte) => byte.toString(16).padStart(2, "0")).join("");
   const draftFolder = async (key) => "d-" + hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key))).slice(0, 24);
-  const sameDraft = (a, b) => ["title", "category", "date", "description", "body"].every((field) => (a[field] || "") === (b[field] || ""));
+  const sameDraft = (a, b) => ["title", "category", "date", "description", ...INFO_FIELDS, "body"].every((field) => (a[field] || "") === (b[field] || ""));
 
   // 어느 토큰으로 암호화했는지 구별하는 표시입니다. 토큰을 되찾을 수는 없습니다.
   async function tokenMark(secret) {
@@ -1165,6 +1190,8 @@ permalink: /admin.html
     } else resetEditor();
     draftKey = key;
     for (const field of ["title", "category", "date", "description"]) byId(field).value = draft[field] || "";
+    // 이 칸이 생기기 전에 임시저장한 글이면 올린 글의 값을 그대로 둡니다.
+    for (const field of INFO_FIELDS) if (draft[field] !== undefined) byId(field).value = draft[field];
     bodyEditor.setValue(draft.body || "");
     if (!byId("category").value) byId("category").value = "development";
     setStatus("write-status", message);
@@ -1233,6 +1260,7 @@ permalink: /admin.html
     byId("category").value = post.category || "development";
     byId("date").value = post.date;
     byId("description").value = post.description;
+    for (const [field, value] of Object.entries(readInfo(post.markdown))) byId(field).value = value;
     bodyEditor.setValue(bodyForEditor(getPostBody(post.markdown)));
     setStatus("write-status", "글 내용을 수정한 뒤 ‘수정 저장’을 눌러주세요.");
     byId("write-title").scrollIntoView({behavior:"smooth",block:"start"});
@@ -1333,7 +1361,7 @@ permalink: /admin.html
       show("블로그에 반영하고 있습니다. 보통 1분쯤 걸립니다. (" + seconds + "초)");
       if (seconds >= 15 && await ready().catch(() => false)) {
         if (watch !== publishWatch) return;
-        const pages = ["/", url, ...Object.keys(CATEGORIES).map((name) => "/categories.html?category=" + name)];
+        const pages = ["/", url, "/search.html", ...Object.keys(CATEGORIES).map((name) => "/categories.html?category=" + name)];
         await Promise.all(pages.map((page) => fetch(page, {cache:"reload"}).catch(() => {})));
         show(visible ? "블로그에 반영됐습니다." : "블로그에서 글이 사라졌습니다.", visible ? url : "");
         setTimeout(() => { if (watch === publishWatch) byId("publish-note").hidden = true; }, 60000);
@@ -1351,6 +1379,7 @@ permalink: /admin.html
     const category = part ? continuingPost.category : byId("category").value;
     const date = part ? continuingPost.date : byId("date").value;
     const description = part ? continuingPost.description : byId("description").value.trim();
+    const info = readInfoForm();
     let body = bodyEditor.getValue().trim();
     if (!title || !date || !body || (part ? !part.title || !part.date : !CATEGORIES[category])) {
       setStatus("write-status", "제목, 날짜, 카테고리, 글 내용을 모두 확인해 주세요.", true);
@@ -1383,15 +1412,21 @@ permalink: /admin.html
       }
       if (part) body = getPostBody(targetPost.markdown) + "\n\n" + partHeading(part.title, part.date) + "\n\n" + body;
       body = bodyForSite(body);
+      const changedInfo = {};
+      if (isEditing && !part) {
+        const before = readInfo(targetPost.markdown);
+        for (const field of INFO_FIELDS) if (info[field] !== before[field]) changedInfo[field] = infoLine(field, info[field]);
+      }
       const frontMatter = part ? updateFrontMatter(targetPost.markdown, {continued:latestPart(body)}, body)
         : isEditing
         ? updateFrontMatter(targetPost.markdown, {
             layout:"post", title:quoteYaml(title), date:date + " 12:00:00 +0900",
-            categories:"[" + category + "]", description:description ? quoteYaml(description) : "", continued:latestPart(body)
+            categories:"[" + category + "]", description:description ? quoteYaml(description) : "", ...changedInfo, continued:latestPart(body)
           }, body)
         : [
             "---", "layout: post", "title: " + quoteYaml(title), "date: " + date + " 12:00:00 +0900",
-            "categories: [" + category + "]", description ? "description: " + quoteYaml(description) : "", "---", "", body, ""
+            "categories: [" + category + "]", description ? "description: " + quoteYaml(description) : "",
+            ...INFO_FIELDS.map((field) => infoLine(field, info[field]) && field + ": " + infoLine(field, info[field])), "---", "", body, ""
           ].filter((line) => line !== "").join("\n");
       const message = (isEditing ? "Update post: " : "Add post: ") + title;
       const unused = isEditing ? await unusedImages(targetPost, frontMatter) : [];

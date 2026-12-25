@@ -815,12 +815,15 @@ async function previewDocument(post, resolve) {
     return part.caption && part.shown ? "<figure" + size + ">" + image("") + "<figcaption>" + escape(part.caption) + "</figcaption></figure>" : "<p>" + image(size) + "</p>";
   }));
   const category = escape(post.category);
+  const info = [["난이도", post.difficulty], ["출처", post.source], ["사용한 도구", post.tools]].filter((item) => item[1]);
   return '<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
     + '<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.css">'
     + '<link rel="stylesheet" href="/assets/site.css"><style>.topbar,.meta{pointer-events:none}</style></head><body><div class="wrap">'
     + '<header class="topbar"><span class="brand">GMRTOR</span><span class="back">← ' + category + " 글 목록</span></header>"
     + '<main class="article"><div class="meta"><span class="category">' + category + "</span><time>" + escape(post.date.replace(/-/g, ".")) + "</time></div>"
     + "<h1>" + escape(post.title || "제목 없는 글") + "</h1>" + (post.description ? '<p class="lede">' + escape(post.description) + "</p>" : "")
+    + (info.length ? '<dl class="post-info">' + info.map(([name, value]) => "<div><dt>" + name + "</dt><dd>" + escape(value) + "</dd></div>").join("") + "</dl>" : "")
+    + (post.tags.length ? '<div class="tags post-tags">' + post.tags.map((tag) => '<span class="tag">#' + escape(tag) + "</span>").join("") + "</div>" : "")
     + '<div class="article-body"><details class="toc" id="toc" hidden><summary>목차</summary><ol></ol></details>'
     + '<article class="content">' + marked.parse(pieces.join("\n\n"), {gfm:true, breaks:true}) + "</article></div></main></div></body></html>";
 }
