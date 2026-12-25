@@ -64,6 +64,8 @@ a{color:inherit;text-decoration:none}
 .searchbox input{flex:1;min-width:0;height:100%;padding:0;border:0;outline:0;background:none;color:var(--ink);font:inherit;font-size:1.08rem;appearance:none}
 .searchbox input::placeholder{color:var(--muted);opacity:1}
 .searchbox input::-webkit-search-cancel-button{display:none}
+.searchbox kbd{flex:none;display:none;min-width:26px;margin-right:6px;padding:2px 0;border:1px solid var(--line-strong);border-radius:6px;color:var(--muted);font:.85rem var(--mono);text-align:center}
+@media(min-width:721px){.searchbox input:placeholder-shown:not(:focus) + kbd{display:block}}
 .searchbox-clear{flex:none;width:38px;height:38px;padding:0;border:0;border-radius:50%;background:none;color:var(--muted);font:inherit;cursor:pointer}
 .searchbox-clear:hover{color:#fff}
 .suggestions{position:absolute;z-index:20;top:calc(100% + 8px);left:0;right:0;padding:8px 0;border:1px solid var(--line-strong);border-radius:20px;background:var(--raised);overflow:hidden}

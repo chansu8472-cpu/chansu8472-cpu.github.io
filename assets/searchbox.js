@@ -1,4 +1,15 @@
-/* 검색창의 지우기 버튼과, 홈에서 입력하는 동안 아래에 보여 주는 글 제목입니다. */
+/* 검색창의 지우기 버튼, / 키로 바로 입력하기, 홈에서 입력하는 동안 아래에 보여 주는 글 제목입니다. */
+addEventListener("keydown", (event) => {
+  // 한글 입력 상태에서는 key 가 "/" 로 오지 않을 수 있어 자판 위치도 봅니다.
+  const slash = event.key === "/" || (event.code === "Slash" && !event.shiftKey);
+  if (!slash || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
+  if (event.target instanceof Element && event.target.closest("input, textarea, select, [contenteditable]")) return;
+  const input = document.querySelector(".searchbox input");
+  if (!input || !input.offsetParent) return;
+  event.preventDefault();
+  input.focus();
+  input.select();
+});
 document.querySelectorAll(".searchbox").forEach((form) => {
   const input = form.querySelector("input"), clear = form.querySelector(".searchbox-clear");
   const toggle = () => { clear.hidden = !input.value; };
