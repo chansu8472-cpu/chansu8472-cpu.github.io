@@ -19,10 +19,8 @@ permalink: /search.html
   <header class="topbar"><a class="brand" href="/">GMRTOR</a><a class="back" href="/">← 홈으로</a></header>
   <main>
     <section class="page-head"><h1>글 검색</h1><p>모든 카테고리의 제목, 태그, 본문에서 찾습니다.</p></section>
-    <div class="archive-tools search-tools">
-      <div><label for="query">검색어</label><input id="query" type="search" placeholder="예: sudo, 버퍼 오버플로" autocomplete="off" autofocus></div>
-      <p class="results-count" id="results-count" role="status" aria-live="polite">글을 불러오고 있습니다.</p>
-    </div>
+    {% include searchbox.html id="query" placeholder="예: sudo, 버퍼 오버플로" %}
+    <p class="results-count search-count" id="results-count" role="status" aria-live="polite">글을 불러오고 있습니다.</p>
     <nav class="quick" id="tag-list" aria-label="태그로 모아 보기" hidden></nav>
     <div class="posts" id="results"></div>
     <noscript><p class="empty">검색하려면 브라우저의 JavaScript를 켜 주세요.</p></noscript>
@@ -30,6 +28,7 @@ permalink: /search.html
   <footer class="site-foot">© 2026 김찬수 · 배움의 과정을 기록합니다.</footer>
 </div>
 <script src="/assets/search.js?v={{ site.time | date: '%s' }}"></script>
+<script src="/assets/searchbox.js?v={{ site.time | date: '%s' }}"></script>
 <script src="/assets/fresh.js?v={{ site.time | date: '%s' }}"></script>
 </body>
 </html>

@@ -5,6 +5,8 @@
   const params = new URLSearchParams(location.search);
   let tag = params.get("tag") || "";
   input.value = params.get("q") || "";
+  input.form.addEventListener("submit", (event) => { event.preventDefault(); input.blur(); });
+  if (!input.value && !tag && matchMedia("(hover: hover)").matches) input.focus();
 
   const fold = (text) => text.toLowerCase();
   const plain = (html) => new DOMParser().parseFromString(html, "text/html").body.textContent;
