@@ -56,18 +56,25 @@ a{color:inherit;text-decoration:none}
 .card p{margin:0;color:var(--muted);font-size:.92rem}
 
 /* 검색창 */
-.searchbox{position:relative;width:min(680px,100%);margin:0 auto 52px}
+.searchbox{position:relative;width:min(680px,100%);margin:0 auto 44px}
 .searchbox-field{display:flex;align-items:center;gap:12px;height:58px;padding:0 12px 0 20px;border:1px solid var(--line-strong);border-radius:29px;background:var(--card);transition:background .15s,border-color .15s}
 .searchbox-field:hover{background:var(--raised)}
 .searchbox-field:focus-within{border-color:var(--violet);background:var(--raised);box-shadow:0 0 0 1px var(--violet)}
 .searchbox svg{flex:none;width:21px;height:21px;fill:none;stroke:var(--muted);stroke-width:2;stroke-linecap:round}
-.searchbox input{flex:1;min-width:0;height:100%;padding:0;border:0;outline:0;background:none;color:var(--ink);font:inherit;font-size:1.08rem;appearance:none}
-.searchbox input::placeholder{color:var(--muted);opacity:1}
-.searchbox input::-webkit-search-cancel-button{display:none}
+.searchbox-field input{flex:1;min-width:0;height:100%;padding:0;border:0;outline:0;background:none;color:var(--ink);font:inherit;font-size:1.08rem;appearance:none}
+.searchbox-field input::placeholder{color:var(--muted);opacity:1}
+.searchbox-field input::-webkit-search-cancel-button{display:none}
 .searchbox kbd{flex:none;display:none;min-width:26px;margin-right:6px;padding:2px 0;border:1px solid var(--line-strong);border-radius:6px;color:var(--muted);font:.85rem var(--mono);text-align:center}
-@media(min-width:721px){.searchbox input:placeholder-shown:not(:focus) + kbd{display:block}}
+@media(min-width:721px){.searchbox-field input:placeholder-shown:not(:focus) + kbd{display:block}}
 .searchbox-clear{flex:none;width:38px;height:38px;padding:0;border:0;border-radius:50%;background:none;color:var(--muted);font:inherit;cursor:pointer}
 .searchbox-clear:hover{color:#fff}
+.searchbox-scope{display:flex;justify-content:center;gap:8px;margin-top:12px}
+.searchbox-scope label{position:relative;cursor:pointer}
+.searchbox-scope input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.searchbox-scope span{display:block;padding:6px 16px;border:1px solid var(--line);border-radius:99px;color:var(--soft);font-size:.9rem;transition:border-color .15s}
+.searchbox-scope label:hover span{border-color:var(--violet)}
+.searchbox-scope input:checked + span{border-color:var(--violet);background:#1c1936;color:var(--violet-soft);font-weight:600}
+.searchbox-scope input:focus-visible + span{outline:2px solid var(--violet);outline-offset:2px}
 .suggestions{position:absolute;z-index:20;top:calc(100% + 8px);left:0;right:0;padding:8px 0;border:1px solid var(--line-strong);border-radius:20px;background:var(--raised);overflow:hidden}
 .suggestions a{display:flex;justify-content:space-between;gap:16px;padding:11px 22px;overflow-wrap:anywhere}
 .suggestions a:hover,.suggestions a:focus{outline:0;background:var(--line)}

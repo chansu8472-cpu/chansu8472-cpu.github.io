@@ -1,4 +1,4 @@
-/* 글 검색: search.json 에 모아 둔 모든 글에서 찾습니다. 주소의 ?q= 는 검색어, ?tag= 는 고른 태그입니다. */
+/* 글 검색: search.json 에 모아 둔 모든 글에서 찾습니다. 주소의 ?q= 는 검색어, ?in= 은 찾을 곳, ?tag= 는 고른 태그입니다. */
 (async function () {
   const byId = (id) => document.getElementById(id);
   const input = byId("query"), results = byId("results"), count = byId("results-count"), tagList = byId("tag-list");
@@ -8,8 +8,10 @@
   input.form.addEventListener("submit", (event) => { event.preventDefault(); input.blur(); });
   if (!input.value && !tag && matchMedia("(hover: hover)").matches) input.focus();
 
+  const chosen = input.form.querySelector('input[name="in"][value="' + (["title", "body"].includes(params.get("in")) ? params.get("in") : "") + '"]');
+  chosen.checked = true;
+
   const fold = (text) => text.toLowerCase();
-  const plain = (html) => new DOMParser().parseFromString(html, "text/html").body.textContent;
   const element = (name, className, text) => {
     const node = document.createElement(name);
     if (className) node.className = className;
@@ -44,14 +46,15 @@
     return (from ? "… " : "") + post.text.slice(from, to) + (to < post.text.length ? " …" : "");
   }
 
-  function card(post, words) {
+  function card(post, query, scope) {
+    const titleWords = scope === "body" ? [] : query, words = scope === "title" ? [] : query, tagWords = scope ? [] : query;
     const link = element("a", "post");
     link.href = post.url;
-    link.append(element("span", "date", post.date), highlight(element("h3"), post.title, words), highlight(element("p"), snippet(post, words), words),
+    link.append(element("span", "date", post.date), highlight(element("h3"), post.title, titleWords), highlight(element("p"), snippet(post, words), words),
       element("span", "where", [post.category, post.difficulty, post.source].filter(Boolean).join(" · ")));
     if (post.tags.length) {
       const tags = element("span", "tags");
-      post.tags.forEach((name) => tags.append(highlight(element("span", "tag"), "#" + name, words)));
+      post.tags.forEach((name) => tags.append(highlight(element("span", "tag"), "#" + name, tagWords)));
       link.append(tags);
     }
     return link;
@@ -59,18 +62,10 @@
 
   let posts;
   try {
-    const response = await fetch("/search.json", {cache:"no-cache"});
-    if (!response.ok) throw new Error();
-    posts = await response.json();
+    posts = [...await blogSearch.load()];
   } catch (_) {
     count.textContent = "글을 불러오지 못했습니다. 잠시 후 새로고침해 주세요.";
     return;
-  }
-  for (const post of posts) {
-    post.text = plain(post.text);
-    post.tags = post.tags.map(String);
-    for (const field of ["title", "description", "difficulty", "source", "tools"]) post[field] = String(post[field]);
-    post.all = fold([post.title, post.description, post.category, ...post.tags.map((name) => "#" + name), post.difficulty, post.source, post.tools, post.text].join("\n"));
   }
   const newest = (post) => post.continued || post.date;
   posts.sort((a, b) => newest(b).localeCompare(newest(a)));
@@ -95,17 +90,18 @@
   }
 
   function render() {
-    const query = input.value.trim(), words = fold(query).split(/\s+/).filter(Boolean);
-    const found = posts.filter((post) => (!tag || post.tags.some((name) => fold(name) === fold(tag))) && words.every((word) => post.all.includes(word)));
+    const query = input.value.trim(), words = blogSearch.words(query), scope = blogSearch.scope(input.form);
+    const found = posts.filter((post) => (!tag || post.tags.some((name) => fold(name) === fold(tag))) && blogSearch.matches(post, words, scope));
     renderTags();
-    results.replaceChildren(...found.map((post) => card(post, words)));
+    results.replaceChildren(...found.map((post) => card(post, words, scope)));
     if (!found.length) results.append(element("p", "empty", "찾는 글이 없습니다. 다른 검색어로 찾아보세요."));
     count.textContent = (tag ? "#" + tag + " · " : "") + (words.length || tag ? "검색 결과 " + found.length + "개" : "총 " + posts.length + "개의 글");
     const next = new URLSearchParams();
     if (query) next.set("q", query);
+    if (scope) next.set("in", scope);
     if (tag) next.set("tag", tag);
     history.replaceState(null, "", location.pathname + (next.size ? "?" + next : ""));
   }
-  input.addEventListener("input", render);
+  input.form.addEventListener("input", render);
   render();
 })();
