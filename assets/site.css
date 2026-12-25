@@ -75,7 +75,7 @@ a{color:inherit;text-decoration:none}
 .page-head + .searchbox{margin-bottom:22px}
 .results-count.search-count{margin-bottom:16px}
 .list-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 20px;margin-bottom:16px}
-.list-bar a{margin-left:12px;color:var(--violet-soft);text-decoration:underline;text-underline-offset:3px}
+.list-bar[hidden]{display:none}
 .list-bar label{color:var(--muted);font-size:.88rem}
 .list-bar select{margin-left:6px;padding:8px 10px;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--ink);font:inherit}
 .list-bar select:focus{outline:2px solid var(--violet);outline-offset:1px}

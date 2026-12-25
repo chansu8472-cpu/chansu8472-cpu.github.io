@@ -17,7 +17,7 @@ layout: null
 <div class="wrap">
   {% assign category = page.categories | first %}
   {% capture label %}{% include category.html id=category %}{% endcapture %}{% assign label = label | strip %}
-  <header class="topbar"><a class="brand" href="/">GMRTOR</a><div class="topbar-tools"><a class="back" href="/categories.html?category={{ category }}">← {{ label }} 글 목록</a><a class="admin-link" href="/search.html">글 검색</a></div></header>
+  <header class="topbar"><a class="brand" href="/">GMRTOR</a><div class="topbar-tools"><a class="back" href="/categories.html?category={{ category }}">← {{ label }} 글 목록</a></div></header>
   <main class="article">
     <div class="meta"><a class="category" href="/categories.html?category={{ category }}">{{ label }}</a><time datetime="{{ page.date | date: "%Y-%m-%d" }}">{{ page.date | date: "%Y.%m.%d" }}</time></div>
     <h1>{{ page.title | escape }}</h1>

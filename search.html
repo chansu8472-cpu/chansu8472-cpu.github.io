@@ -8,8 +8,8 @@ permalink: /search.html
   <meta charset="utf-8">
   <meta name="build" content="{{ site.time | date: '%s' }}">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>글 검색 | 김찬수</title>
-  {% include share.html title="글 검색 | 김찬수" description="김찬수의 개발과 보안 학습 글을 한 번에 찾아봅니다." url=page.url %}
+  <title>검색 결과 | 김찬수</title>
+  {% include share.html title="검색 결과 | 김찬수" description="김찬수의 개발과 보안 학습 글을 한 번에 찾아봅니다." url=page.url %}
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.css">
   <link rel="stylesheet" href="/assets/site.css?v={{ site.time | date: '%s' }}">
@@ -18,7 +18,7 @@ permalink: /search.html
 <div class="wrap">
   <header class="topbar"><a class="brand" href="/">GMRTOR</a><a class="back" href="/">← 홈으로</a></header>
   <main>
-    <section class="page-head"><h1>글 검색</h1><p>모든 카테고리의 제목, 태그, 본문에서 찾습니다.</p></section>
+    <section class="page-head"><h1>검색 결과</h1><p>모든 카테고리의 제목, 태그, 본문에서 찾습니다.</p></section>
     {% include searchbox.html id="query" placeholder="예: sudo, 버퍼 오버플로" %}
     <p class="results-count search-count" id="results-count" role="status" aria-live="polite">글을 불러오고 있습니다.</p>
     <nav class="quick" id="tag-list" aria-label="태그로 모아 보기" hidden></nav>
