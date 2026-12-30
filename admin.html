@@ -21,7 +21,7 @@ permalink: /admin.html
     .toolbar{display:flex;flex-wrap:wrap;gap:7px;margin:8px 0;padding:10px;border:1px solid var(--line);border-radius:9px;background:#05070d}.tool{margin:0;padding:7px 10px;background:#121626;color:var(--ink);border:1px solid var(--line);font-size:.82rem}.tool:hover{border-color:var(--purple);color:#d9ccff}.editor-hint{margin:6px 0;color:var(--muted);font-size:.8rem}
     .status{min-height:1.5em;margin:10px 0 0;color:#a5e1ff;font-size:.9rem}.error{color:#fda4af}.post-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 0;border-top:1px solid var(--line)}.post-row h3{margin:0;font-size:1rem}.post-meta{margin:3px 0 0;color:var(--muted);font-size:.8rem}.post-dates{margin:4px 0 0;color:#8793ad;font-size:.76rem;line-height:1.5}.sort-control{max-width:340px}.sort-control label{margin-top:12px}.empty{padding:16px;border:1px dashed var(--line);border-radius:8px;color:var(--muted)}.row-actions{display:flex;align-items:center;gap:8px;flex-shrink:0}.edit{margin:0;padding:7px 10px;background:#101927;color:#bae6fd;border:1px solid #25455c;font-size:.8rem}.foot{margin:34px 0;padding:18px 0;border-top:1px solid var(--line);color:var(--muted);font-size:.82rem}
     .fields{display:grid;grid-template-columns:minmax(0,1fr);gap:0 16px}
-    @media(min-width:800px){.fields{grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr)}.info-fields{grid-template-columns:repeat(4,minmax(0,1fr))}}
+    @media(min-width:800px){.fields{grid-template-columns:minmax(0,2fr) repeat(3,minmax(0,1fr))}.info-fields{grid-template-columns:repeat(4,minmax(0,1fr))}}
     @media(min-width:1200px){#editor{display:grid;grid-template-columns:minmax(0,1fr) clamp(360px,27vw,560px);gap:20px;align-items:start}#editor .panel{margin-bottom:0}#editor .side .panel+.panel{margin-top:20px}#editor .post-row{align-items:flex-start;flex-direction:column;gap:10px}.sort-control{max-width:none}}
     @media(min-width:1500px){html{font-size:17.5px}}@media(min-width:2200px){html{font-size:21px}}
     .body-editor{position:relative;display:flex;flex-direction:column;min-height:max(320px,58vh);padding:6px;border:1px solid var(--line);border-radius:8px;background:#030408;cursor:text}.body-editor:focus-within{border-color:#7c6fe0}.body-editor[inert]{opacity:.6}
@@ -34,6 +34,7 @@ permalink: /admin.html
     .photo-caption{display:block;width:min(100%,560px);margin:10px auto 0;padding:6px 10px;border-color:transparent;background:none;text-align:center;font-size:.9rem;color:var(--muted)}.photo:not(.selected) .photo-caption{pointer-events:none}.photo:not(.selected) .photo-caption::placeholder{color:transparent}.photo.selected .photo-caption{border-color:var(--line)}.photo-missing{margin:0;padding:26px;border:1px dashed var(--danger);border-radius:8px;color:#fda4af;font-size:.9rem}
     .body-editor.all-selected .text-block{background:#33296b;border-radius:4px}.body-editor.all-selected .text-block::selection{background:transparent}.body-editor.all-selected .photo-frame{outline:2px solid var(--purple)}.body-editor.all-selected .photo-frame::after{content:"";position:absolute;inset:0;border-radius:8px;background:rgba(124,92,246,.38)}
     .publish-note{position:fixed;right:24px;bottom:24px;z-index:40;max-width:calc(100vw - 48px);padding:12px 16px;border:1px solid #4b3b7a;border-radius:10px;background:#121626;color:var(--ink);font-size:.92rem;box-shadow:0 6px 20px rgba(0,0,0,.6)}.publish-note a{color:#c4b5fd;font-weight:700}
+    #access-hint{display:none}.fields:has(#access option[value=private]:checked) + #access-hint{display:block;color:#c4b5fd}.continuing .fields + #access-hint{display:none!important}
     .continue-note{margin:0 0 18px;padding:12px 16px;border:1px solid #4b3b7a;border-radius:9px;background:#121024;color:#e4dcff;font-size:.95rem}.continuing .new-only{display:none}
     .drop-marker{position:absolute;left:10px;right:10px;height:3px;margin-top:-1px;border-radius:3px;background:var(--purple);pointer-events:none}.undo-bar{margin:8px 0 0;font-size:.88rem}.tool.photo-add{border-color:var(--purple);color:#d9ccff}
     .preview-dialog{width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:#000;color:var(--ink)}.preview-dialog[open]{display:flex;flex-direction:column}.preview-bar{display:flex;align-items:center;gap:8px;padding:10px 16px;border-bottom:1px solid var(--line);background:#0a0c15}.preview-bar strong{margin-right:auto}.preview-bar button{margin:0}.preview-bar .tool[aria-pressed=true]{border-color:var(--purple);color:#d9ccff}.preview-dialog iframe{flex:1;width:100%;min-height:0;margin:0 auto;border:0;background:#000}.preview-dialog.phone iframe{width:min(390px,100%);border:solid var(--line);border-width:0 1px}
@@ -79,7 +80,9 @@ permalink: /admin.html
               <option value="development">개발</option><option value="ctf-wargame">CTF/Wargame</option><option value="bug-bounty">Bug Bounty</option><option value="tech-writing">블로그/기술문서</option><option value="papers">논문/컨퍼런스</option><option value="activities">공모전/자격증</option>
             </select></div>
             <div><label for="date">작성 날짜</label><input id="date" name="date" type="date" required></div>
+            <div class="new-only"><label for="access">공개 범위</label><select id="access" name="access"><option value="">모두에게 공개</option><option value="private">나만 보기</option></select></div>
             </div>
+            <p id="access-hint" class="editor-hint new-only">글 내용과 사진은 암호화해 올리고, 이 토큰으로 로그인해야 보입니다. 제목, 날짜, 카테고리, 소개, 태그, 난이도, 출처, 도구는 누구나 볼 수 있으니 스포일러를 적지 마세요.</p>
             <div class="new-only"><label for="description">짧은 소개</label><input id="description" name="description" maxlength="180" placeholder="목록에 표시할 한 줄 소개"></div>
             <div class="fields info-fields new-only">
             <div><label for="tags">태그</label><input id="tags" name="tags" maxlength="200" placeholder="쉼표로 나누기: sudo, pwnable"></div>
@@ -145,6 +148,7 @@ permalink: /admin.html
 <div id="publish-note" class="publish-note" role="status" hidden></div>
 <script src="/assets/post.js?v={{ site.time | date: '%s' }}"></script>
 <script src="/assets/admin-editor.js?v={{ site.time | date: '%s' }}"></script>
+<script src="/assets/private.js?v={{ site.time | date: '%s' }}"></script>
 <script>
 (() => {
   "use strict";
@@ -191,9 +195,11 @@ permalink: /admin.html
   });
 
   // 저장소에 올린 사진은 배포를 기다리지 않도록 GitHub 원본 주소로 보여 줍니다.
+  const rawUrl = (path) => "https://raw.githubusercontent.com/" + REPO + "/" + BRANCH + path;
   async function resolveImage(src) {
+    if (/^\/assets\/posts\/.+\.sealed$/.test(src)) return privatePosts.imageUrl(src, rawUrl(src)).catch(() => "");
     if (src.startsWith("draft-image:")) return draftImages.url(src.slice("draft-image:".length));
-    return src.startsWith("/assets/posts/") ? "https://raw.githubusercontent.com/" + REPO + "/" + BRANCH + src : src;
+    return src.startsWith("/assets/posts/") ? rawUrl(src) : src;
   }
 
   // 되돌리기 어렵거나 공개되는 동작 앞에 한 번 더 묻습니다. 처음 선택은 늘 ‘취소’입니다.
@@ -371,13 +377,40 @@ permalink: /admin.html
     return value.replace(/''/g, "'");
   }
 
+  // 나만 보기 글은 본문을 암호화해 sealed 에 담고, 파일의 본문은 비워 둡니다.
+  const isPrivate = (markdown) => getFrontMatterValue(markdown, "access") === "private";
+  async function sealPost(markdown) {
+    if (!isPrivate(markdown)) return updateFrontMatter(markdown, {sealed:""}, getPostBody(markdown));
+    return updateFrontMatter(markdown, {sealed:"['" + await privatePosts.sealText(getPostBody(markdown)) + "']"}, "");
+  }
+  async function openPost(markdown) {
+    if (!isPrivate(markdown)) return markdown;
+    const line = markdown.match(/^sealed:[ \t]*\[(.*)\][ \t]*$/m);
+    if (!line) throw new Error("잠긴 내용이 없습니다.");
+    return updateFrontMatter(markdown, {sealed:""}, await privatePosts.openText(Array.from(line[1].matchAll(/[\w-]+/g), (match) => match[0])));
+  }
+
+  // 사진을 글의 공개 범위에 맞춥니다. 공개 글의 사진은 그대로, 나만 보기 글의 사진은 잠가서(.sealed) 올립니다.
+  async function matchImages(body, locked) {
+    const images = [];
+    for (const src of new Set(Array.from(body.matchAll(/\/assets\/posts\/[\w.-]+/g), (match) => match[0]))) {
+      if (src.endsWith(".sealed") === locked) continue;
+      const response = locked ? await fetch(rawUrl(src)) : null;
+      if (locked && !response.ok) throw new Error("글에 있는 사진을 불러오지 못해 저장하지 않았습니다. 잠시 후 다시 시도해 주세요.");
+      const next = locked ? src + ".sealed" : src.replace(/\.sealed$/, "");
+      images.push({path:next.slice(1), blob:locked ? await privatePosts.sealImage(await response.blob()) : await privatePosts.openImage(src, rawUrl(src))});
+      body = body.replace(new RegExp(src.replace(/[.]/g, "\\.") + "(?![\\w.-])", "g"), next);
+    }
+    return {body, images};
+  }
+
   function getPostBody(markdown) {
     const match = markdown.match(/^---\s*\r?\n[\s\S]*?\r?\n---\s*\r?\n?([\s\S]*)$/);
     return match ? match[1].replace(/\s+$/, "") : markdown;
   }
 
   // 글 위에 보이는 정보입니다. 모두 비워 둘 수 있습니다.
-  const INFO_FIELDS = ["tags", "difficulty", "source", "tools"];
+  const INFO_FIELDS = ["tags", "difficulty", "source", "tools", "access"];
   const splitTags = (text) => {
     const seen = new Set();
     return (text || "").split(",").map((tag) => tag.trim().replace(/^#+/, "").trim()).filter((tag) => tag && !seen.has(tag.toLowerCase()) && seen.add(tag.toLowerCase()));
@@ -458,6 +491,10 @@ permalink: /admin.html
       writeDraftTrash(readDraftTrash());
       renderTrash();
       draftImages.clean(new Set([...Object.values(readDrafts()), ...readDraftTrash()].flatMap((draft) => draftImageIds(draft.body || ""))));
+      // 열쇠를 준비하지 못해도 공개 글은 그대로 관리할 수 있습니다.
+      await privatePosts.prepare(candidate).catch(() => false);
+      const next = new URLSearchParams(location.search).get("next") || "";
+      if (/^\/posts\/[^/\\]+\/$/.test(next)) { busy = false; location.replace(next); return; }
       await loadPosts();
       resumeLatestDraft();
       loadDeletedPosts();
@@ -493,6 +530,7 @@ permalink: /admin.html
         let markdown = "";
         let createdAt = "";
         let updatedAt = "";
+        let locked = false;
         try {
           const data = await request(apiContentsPath(file.path, true), token);
           markdown = decodeBase64(data.content || "");
@@ -500,6 +538,7 @@ permalink: /admin.html
           category = getFrontMatterValue(markdown, "categories");
           description = getFrontMatterValue(markdown, "description");
           date = getFrontMatterValue(markdown, "date").slice(0, 10) || date;
+          if (isPrivate(markdown)) markdown = await openPost(markdown).catch(() => { locked = true; return ""; });
         } catch (_) {}
         try {
           const commits = await request("/repos/" + REPO + "/commits?path=" + encodeURIComponent(file.path) + "&per_page=100", token);
@@ -509,7 +548,7 @@ permalink: /admin.html
             createdAt = commitDate(commits[commits.length - 1]);
           }
         } catch (_) {}
-        return {name:file.name, path:file.path, sha:file.sha, title, category, description, date, markdown, createdAt, updatedAt};
+        return {name:file.name, path:file.path, sha:file.sha, title, category, description, date, markdown, locked, createdAt, updatedAt};
       }));
       loadedPosts = posts;
       postsLoaded = true;
@@ -541,7 +580,7 @@ permalink: /admin.html
       const meta = document.createElement("p");
       meta.className = "post-meta";
       const categoryName = CATEGORIES[post.category] || post.category || "카테고리 없음";
-      meta.textContent = categoryName;
+      meta.textContent = categoryName + (post.locked || isPrivate(post.markdown || "") ? " · 나만 보기" : "") + (post.locked ? " · 이 토큰으로는 열 수 없습니다. 글을 쓰던 브라우저에서 새 토큰으로 한 번 로그인해 주세요." : "");
       const dates = document.createElement("p");
       dates.className = "post-dates";
       dates.textContent = "처음 작성 " + formatTimestamp(post.createdAt, post.date) + " · 마지막 수정 " + formatTimestamp(post.updatedAt, post.date) + (partDates(post.markdown || "").length ? " · 이어 쓴 글 " + partDates(post.markdown).length + "개" : "");
@@ -573,6 +612,7 @@ permalink: /admin.html
       remove.className = "delete";
       remove.textContent = "삭제";
       remove.addEventListener("click", () => deletePost(post));
+      edit.disabled = add.disabled = post.locked;
       actions.append(edit, add, remove);
       row.append(text, actions);
       container.append(row);
@@ -615,7 +655,7 @@ permalink: /admin.html
   }
 
   function hasDraftContent(form) {
-    if (!editingPost) return Boolean(form.title.trim() || form.description.trim() || INFO_FIELDS.some((field) => form[field].trim()) || form.body.trim());
+    if (!editingPost) return Boolean(form.title.trim() || form.description.trim() || INFO_FIELDS.some((field) => field !== "access" && form[field].trim()) || form.body.trim());
     const info = readInfo(editingPost.markdown);
     return form.title !== (getFrontMatterValue(editingPost.markdown, "title") || editingPost.title)
       || form.category !== (editingPost.category || "development") || form.date !== editingPost.date
@@ -1024,7 +1064,8 @@ permalink: /admin.html
         for (const file of parent ? detail.files || [] : []) {
           if (file.status !== "removed" || !/^_posts\/.+\.md$/.test(file.filename) || found.has(file.filename)) continue;
           const data = await request(apiContentsPath(file.filename, false) + "?ref=" + parent, token);
-          found.set(file.filename, deletedPost(file.filename, decodeBase64(data.content || ""), parent, entry.commit.committer.date));
+          const markdown = decodeBase64(data.content || "");
+          found.set(file.filename, deletedPost(file.filename, await openPost(markdown).catch(() => markdown), parent, entry.commit.committer.date));
         }
       }
       // 방금 지운 글은 GitHub 목록에 늦게 나타날 수 있어 화면에 있던 것을 남깁니다.
@@ -1042,7 +1083,7 @@ permalink: /admin.html
 
   async function restorePost(item) {
     if (busy || !token) return;
-    const confirmed = await confirmAction({title:"‘" + item.title + "’ 글을 되살릴까요?", message:"글과 사진이 블로그에 다시 공개됩니다. 주소는 지우기 전과 같습니다.", action:"글 되살리기"});
+    const confirmed = await confirmAction({title:"‘" + item.title + "’ 글을 되살릴까요?", message:isPrivate(item.markdown) ? "나만 볼 수 있는 상태로 블로그에 다시 올라갑니다. 주소는 지우기 전과 같습니다." : "글과 사진이 블로그에 다시 공개됩니다. 주소는 지우기 전과 같습니다.", action:"글 되살리기"});
     if (!confirmed || busy || !token) return;
     busy = true;
     setStatus("trash-status", "글을 되살리고 있습니다.");
@@ -1179,6 +1220,7 @@ permalink: /admin.html
     if (draft.path) {
       if (!postsLoaded) { setStatus("write-status", "글 목록을 불러온 뒤에 이어 쓸 수 있습니다. 잠시 후 다시 눌러 주세요.", true); return; }
       const post = loadedPosts.find((item) => item.path === draft.path);
+      if (post && post.locked) { setStatus("write-status", "이 토큰으로는 원래 글을 열 수 없어 이어 쓸 수 없습니다. 임시저장한 내용은 그대로 있습니다.", true); return; }
       if (post && draft.part) continuePost(post);
       else if (post) {
         editPost(post);
@@ -1387,8 +1429,16 @@ permalink: /admin.html
     }
     const isEditing = Boolean(editingPost || continuingPost);
     const targetPost = editingPost || continuingPost;
+    const locked = part ? isPrivate(targetPost.markdown) : info.access === "private";
+    const wasPublic = isEditing && !part && !isPrivate(targetPost.markdown);
     saveDraft();
-    const confirmed = await confirmAction(part
+    if (locked && !privatePosts.ready()) { setStatus("write-status", "나만 보기 글의 열쇠를 준비하지 못해 올리지 않았습니다. 새로고침해 다시 로그인해 주세요. 쓴 내용은 임시저장되어 있습니다.", true); return; }
+    const confirmed = await confirmAction(locked
+      ? {title:part ? "‘" + title + "’ 글 아래에 올릴까요?" : "‘" + title + "’ 글을 나만 보기로 올릴까요?",
+        message:"내용과 사진은 암호화되어 토큰으로 로그인해야 보입니다. " + (wasPublic ? "이미 공개했던 내용은 GitHub 변경 기록에 남아 다른 사람이 찾아볼 수 있습니다." : part ? "이어 쓰는 제목도 다른 사람에게는 보이지 않습니다." : "제목, 소개, 태그 같은 정보는 누구나 볼 수 있습니다."), action:part ? "아래에 이어 올리기" : "나만 보기로 올리기"}
+      : isEditing && !part && !wasPublic
+      ? {title:"이 글을 모두에게 공개할까요?", message:"‘" + targetPost.title + "’ 글의 잠금이 풀리고, 내용과 사진을 누구나 볼 수 있게 됩니다. 다시 잠가도 GitHub 변경 기록에는 남습니다.", action:"모두에게 공개", danger:true}
+      : part
       ? {title:"‘" + title + "’ 글 아래에 올릴까요?", message:"‘" + part.title + "’ 내용이 원래 글 맨 아래에 붙어 누구나 볼 수 있게 공개됩니다.", action:"아래에 이어 올리기"}
       : isEditing
       ? {title:"올린 글을 수정한 내용으로 바꿀까요?", message:"‘" + targetPost.title + "’ 글이 지금 내용으로 바뀌어 블로그에 공개됩니다.", action:"수정 저장"}
@@ -1407,11 +1457,13 @@ permalink: /admin.html
         const image = await draftImages.get(id);
         if (!image) throw new Error("불러올 수 없는 사진이 있습니다. 그 사진을 삭제하고 다시 넣은 뒤 저장해 주세요.");
         const imagePath = "assets/posts/" + (part ? part.date : date).replace(/-/g, "") + "-" + id + "." + image.extension;
-        images.push({path:imagePath, blob:image.blob});
-        body = body.split("draft-image:" + id).join("/" + imagePath);
+        images.push({path:imagePath + (locked ? ".sealed" : ""), blob:locked ? await privatePosts.sealImage(image.blob) : image.blob});
+        body = body.split("draft-image:" + id).join("/" + imagePath + (locked ? ".sealed" : ""));
       }
       if (part) body = getPostBody(targetPost.markdown) + "\n\n" + partHeading(part.title, part.date) + "\n\n" + body;
-      body = bodyForSite(body);
+      const matched = await matchImages(body, locked);
+      images.push(...matched.images);
+      body = bodyForSite(matched.body);
       const changedInfo = {};
       if (isEditing && !part) {
         const before = readInfo(targetPost.markdown);
@@ -1430,11 +1482,13 @@ permalink: /admin.html
           ].filter((line) => line !== "").join("\n");
       const message = (isEditing ? "Update post: " : "Add post: ") + title;
       const unused = isEditing ? await unusedImages(targetPost, frontMatter) : [];
+      const fileText = await sealPost(frontMatter);
+      if (locked && (getPostBody(fileText) || !isPrivate(fileText))) throw new Error("글을 잠그지 못해 올리지 않았습니다.");
       const saved = images.length || unused.length
-        ? await commitFiles(message, {path, text:frontMatter, expectedSha:isEditing ? targetPost.sha : ""}, images, unused, (text) => setStatus("write-status", text))
+        ? await commitFiles(message, {path, text:fileText, expectedSha:isEditing ? targetPost.sha : ""}, images, unused, (text) => setStatus("write-status", text))
         : await request(apiContentsPath(path, false), token, {
             method:"PUT",
-            body:{message, content:encodeBase64(frontMatter), branch:BRANCH, ...(isEditing ? {sha:targetPost.sha} : {})}
+            body:{message, content:encodeBase64(fileText), branch:BRANCH, ...(isEditing ? {sha:targetPost.sha} : {})}
           });
       const committedAt = commitDate(saved);
       const updatedPost = {
@@ -1492,6 +1546,7 @@ permalink: /admin.html
   function logout() {
     flushDraft();
     tokenStore.clear();
+    privatePosts.forget();
     token = "";
     byId("logout-button").hidden = true;
     postsLoaded = false;

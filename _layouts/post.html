@@ -8,7 +8,7 @@ layout: null
   <meta name="build" content="{{ site.time | date: '%s' }}">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{ page.title | escape }} | 김찬수</title>
-  {% assign summary = page.description | default: page.excerpt | default: page.title %}{% include share.html title=page.title description=summary url=page.url type="article" %}
+  {% capture summary %}{% include summary.html post=page length=150 %}{% endcapture %}{% assign summary = summary | strip | default: page.title %}{% include share.html title=page.title description=summary url=page.url type="article" %}
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.css">
   <link rel="stylesheet" href="/assets/site.css?v={{ site.time | date: '%s' }}">
@@ -19,7 +19,7 @@ layout: null
   {% capture label %}{% include category.html id=category %}{% endcapture %}{% assign label = label | strip %}
   <header class="topbar"><a class="brand" href="/">GMRTOR</a><div class="topbar-tools"><a class="back" href="/categories.html?category={{ category }}">← {{ label }} 글 목록</a></div></header>
   <main class="article">
-    <div class="meta"><a class="category" href="/categories.html?category={{ category }}">{{ label }}</a><time datetime="{{ page.date | date: "%Y-%m-%d" }}">{{ page.date | date: "%Y.%m.%d" }}</time></div>
+    <div class="meta"><a class="category" href="/categories.html?category={{ category }}">{{ label }}</a><time datetime="{{ page.date | date: "%Y-%m-%d" }}">{{ page.date | date: "%Y.%m.%d" }}</time>{% if page.access == "private" %}<span class="locked">나만 보기</span>{% endif %}</div>
     <h1>{{ page.title | escape }}</h1>
     {% if page.description %}<p class="lede">{{ page.description | escape }}</p>{% endif %}
     {% if page.difficulty or page.source or page.tools %}{% assign link = page.source | slice: 0, 4 %}<dl class="post-info">
@@ -30,9 +30,10 @@ layout: null
     {% if page.tags.size > 0 %}<div class="tags post-tags">{% for tag in page.tags %}<a class="tag" href="/search.html?tag={{ tag | cgi_escape }}">#{{ tag | escape }}</a>{% endfor %}</div>{% endif %}
     <div class="article-body">
     <details class="toc" id="toc" hidden><summary>목차</summary><ol></ol></details>
-    <article class="content">{{ content }}</article>
+    {% if page.access == "private" %}<section class="lock" id="lock"><h2>나만 볼 수 있는 글입니다</h2><p id="lock-message" role="status">글 관리에서 토큰으로 로그인하면 내용이 보입니다.</p><a class="button" id="lock-login" href="/admin.html">로그인하기</a></section>
+    <article class="content" hidden></article>{% else %}<article class="content">{{ content }}</article>{% endif %}
     </div>
-    {% if site.giscus.category_id %}<section class="comments" id="comments" aria-labelledby="comments-title">
+    {% if site.giscus.category_id and page.access != "private" %}<section class="comments" id="comments" aria-labelledby="comments-title">
       <h2 id="comments-title">댓글</h2>
       <p>GitHub 계정으로 로그인하면 댓글을 쓸 수 있습니다.</p>
       <script src="https://giscus.app/client.js" data-repo="{{ site.giscus.repo }}" data-repo-id="{{ site.giscus.repo_id }}" data-category="{{ site.giscus.category }}" data-category-id="{{ site.giscus.category_id }}" data-mapping="pathname" data-strict="1" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="top" data-theme="transparent_dark" data-lang="ko" data-loading="lazy" crossorigin="anonymous" async></script>
@@ -47,7 +48,11 @@ layout: null
   <footer class="site-foot">© 2026 김찬수 · 배움의 과정을 기록합니다.</footer>
 </div>
 <script src="/assets/post.js?v={{ site.time | date: '%s' }}"></script>
-<script>enhancePost(document);</script>
+{% if page.access == "private" %}<script type="application/json" id="sealed">{{ page.sealed | jsonify }}</script>
+<script src="/assets/vendor/marked.umd.js"></script>
+<script src="/assets/admin-editor.js?v={{ site.time | date: '%s' }}"></script>
+<script src="/assets/private.js?v={{ site.time | date: '%s' }}"></script>
+<script src="/assets/private-view.js?v={{ site.time | date: '%s' }}"></script>{% else %}<script>enhancePost(document);</script>{% endif %}
 <script src="/assets/fresh.js?v={{ site.time | date: '%s' }}"></script>
 </body>
 </html>

@@ -39,7 +39,7 @@
 
   // 본문에서 검색어가 처음 나오는 곳의 앞뒤를 보여 줍니다.
   function snippet(post, words) {
-    const intro = post.description || post.text.slice(0, 150) + (post.text.length > 150 ? " …" : "");
+    const intro = post.description || (post.private ? "로그인하면 볼 수 있는 글입니다." : "") || post.text.slice(0, 150) + (post.text.length > 150 ? " …" : "");
     const missing = words.find((word) => !fold(intro).includes(word) && fold(post.text).includes(word));
     if (!missing) return intro;
     const at = fold(post.text).indexOf(missing), from = Math.max(0, at - 50), to = at + missing.length + 100;
@@ -52,6 +52,7 @@
     link.href = post.url;
     link.append(element("span", "date", post.date), highlight(element("h3"), post.title, titleWords), highlight(element("p"), snippet(post, words), words),
       element("span", "where", [post.category, post.difficulty, post.source].filter(Boolean).join(" · ")));
+    if (post.private) link.querySelector("h3").append(" ", element("span", "locked", "나만 보기"));
     if (post.tags.length) {
       const tags = element("span", "tags");
       post.tags.forEach((name) => tags.append(highlight(element("span", "tag"), "#" + name, tagWords)));

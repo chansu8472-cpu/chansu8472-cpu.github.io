@@ -55,6 +55,13 @@ a{color:inherit;text-decoration:none}
 .card h3{margin:18px 0 4px;font-size:1.15rem;letter-spacing:-.02em}
 .card p{margin:0;color:var(--muted);font-size:.92rem}
 
+/* 나만 보기 글 */
+.locked{display:inline-block;padding:2px 9px;border:1px solid var(--line-strong);border-radius:99px;color:var(--muted);font-size:.78rem;font-weight:600;letter-spacing:0;vertical-align:middle}
+.lock{margin-top:30px;padding:44px 24px;border:1px solid var(--line);border-radius:14px;background:var(--card);text-align:center}
+.lock h2{margin:0 0 8px;font-size:1.25rem}
+.lock p{margin:0 0 22px;color:var(--soft)}
+.lock[hidden],.content[hidden]{display:none}
+
 /* 검색창 */
 .searchbox{position:relative;width:min(680px,100%);margin:0 auto 44px}
 .searchbox-field{display:flex;align-items:center;gap:12px;height:58px;padding:0 12px 0 20px;border:1px solid var(--line-strong);border-radius:29px;background:var(--card);transition:background .15s,border-color .15s}

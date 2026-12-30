@@ -802,9 +802,12 @@ function createBodyEditor(root, options) {
 /* ---------- 미리보기 ---------- */
 
 // 실제 글 페이지(_layouts/post.html)와 같은 모양의 문서를 만듭니다.
-async function previewDocument(post, resolve) {
-  const escape = (value) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-  const pieces = await Promise.all(parseBody(post.body).map(async (part) => {
+const escapeHtml = (value) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+// 글 내용을 HTML로 바꿉니다. 미리보기와 나만 보기 글 페이지가 함께 씁니다.
+async function renderPostBody(body, resolve) {
+  const escape = escapeHtml;
+  const pieces = await Promise.all(parseBody(body).map(async (part) => {
     if (typeof part === "string") {
       const fences = fenceRanges(part);
       return part.replace(/^## (.+)\n\{: \.part data-date="(\d{4}-\d{2}-\d{2})"\}[ \t]*$/gm, (all, title, date, at) =>
@@ -814,6 +817,11 @@ async function previewDocument(post, resolve) {
     const image = (extra) => '<img src="' + escape(url) + '" alt="' + escape(part.caption) + '"' + extra + ">";
     return part.caption && part.shown ? "<figure" + size + ">" + image("") + "<figcaption>" + escape(part.caption) + "</figcaption></figure>" : "<p>" + image(size) + "</p>";
   }));
+  return marked.parse(pieces.join("\n\n"), {gfm:true, breaks:true});
+}
+
+async function previewDocument(post, resolve) {
+  const escape = escapeHtml, content = await renderPostBody(post.body, resolve);
   const category = escape(post.category);
   const info = [["난이도", post.difficulty], ["출처", post.source], ["사용한 도구", post.tools]].filter((item) => item[1]);
   return '<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
@@ -825,5 +833,5 @@ async function previewDocument(post, resolve) {
     + (info.length ? '<dl class="post-info">' + info.map(([name, value]) => "<div><dt>" + name + "</dt><dd>" + escape(value) + "</dd></div>").join("") + "</dl>" : "")
     + (post.tags.length ? '<div class="tags post-tags">' + post.tags.map((tag) => '<span class="tag">#' + escape(tag) + "</span>").join("") + "</div>" : "")
     + '<div class="article-body"><details class="toc" id="toc" hidden><summary>목차</summary><ol></ol></details>'
-    + '<article class="content">' + marked.parse(pieces.join("\n\n"), {gfm:true, breaks:true}) + "</article></div></main></div></body></html>";
+    + '<article class="content">' + content + "</article></div></main></div></body></html>";
 }

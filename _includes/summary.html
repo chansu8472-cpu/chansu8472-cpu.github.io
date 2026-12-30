@@ -1,0 +1,1 @@
+{% if include.post.description %}{{ include.post.description | strip_html | strip_newlines | truncate: include.length }}{% elsif include.post.access == "private" %}로그인하면 볼 수 있는 글입니다.{% else %}{{ include.post.excerpt | strip_html | strip_newlines | truncate: include.length }}{% endif %}
