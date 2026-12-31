@@ -30,7 +30,7 @@ layout: null
     {% if page.tags.size > 0 %}<div class="tags post-tags">{% for tag in page.tags %}<a class="tag" href="/search.html?tag={{ tag | cgi_escape }}">#{{ tag | escape }}</a>{% endfor %}</div>{% endif %}
     <div class="article-body">
     <details class="toc" id="toc" hidden><summary>목차</summary><ol></ol></details>
-    {% if page.access == "private" %}<section class="lock" id="lock"><h2>나만 볼 수 있는 글입니다</h2><p id="lock-message" role="status">글 관리에서 토큰으로 로그인하면 내용이 보입니다.</p><a class="button" id="lock-login" href="/admin.html">로그인하기</a></section>
+    {% if page.access == "private" %}<section class="lock" id="lock"><h2>나만 볼 수 있는 글입니다</h2><p id="lock-message" role="status">글 관리에서 로그인하면 내용이 보입니다.</p><a class="button" id="lock-login" href="/admin.html">로그인하기</a></section>
     <article class="content" hidden></article>{% else %}<article class="content">{{ content }}</article>{% endif %}
     </div>
     {% if site.giscus.category_id and page.access != "private" %}<section class="comments" id="comments" aria-labelledby="comments-title">

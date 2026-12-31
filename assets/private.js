@@ -3,7 +3,8 @@
    저장소가 공개라서 본문과 사진은 암호화한 것만 올립니다.
    - 잠그기: 글마다 새 AES 키로 암호화하고, 그 키를 공개 키(RSA)로 감쌉니다.
    - 열기: 개인 키가 필요합니다. 개인 키는 토큰으로 만든 키로 암호화해 private-key.json 에 둡니다.
-   토큰을 새로 만들면, 전에 로그인했던 브라우저에 남은 개인 키로 새 토큰용 항목을 더합니다. */
+   토큰을 새로 만들면, 전에 로그인했던 브라우저에 남은 개인 키로 새 토큰용 항목을 더합니다.
+   구글로 로그인하면 토큰 대신 Firebase 에 둔 잠금 값(secret)을 쓰므로, 토큰을 바꿔도 그대로 열립니다. */
 const privatePosts = (() => {
   const REPO_FILE = "https://api.github.com/repos/chansu8472-cpu/chansu8472-cpu.github.io/contents/private-key.json";
   const BACKUP = "gmrtor-private-key";
@@ -18,8 +19,8 @@ const privatePosts = (() => {
   }
   const toBytes = (text) => Uint8Array.from(atob(text.replace(/-/g, "+").replace(/_/g, "/")), (char) => char.charCodeAt(0));
 
-  async function tokenKey(token) {
-    const material = await crypto.subtle.importKey("raw", encoder.encode(token), "HKDF", false, ["deriveKey", "deriveBits"]);
+  async function tokenKey(secret) {
+    const material = await crypto.subtle.importKey("raw", encoder.encode(secret), "HKDF", false, ["deriveKey", "deriveBits"]);
     const params = (info) => ({name:"HKDF", hash:"SHA-256", salt:new Uint8Array(16), info:encoder.encode(info)});
     return {
       mark:toText(new Uint8Array(await crypto.subtle.deriveBits(params("gmrtor private post mark v1"), material, 64))),
@@ -40,12 +41,12 @@ const privatePosts = (() => {
     if (!response.ok) throw Object.assign(new Error("나만 보기 글의 열쇠를 저장하지 못했습니다."), {status:response.status});
   }
 
-  async function wrap(token, pkcs8) {
-    const {mark, key} = await tokenKey(token), iv = crypto.getRandomValues(new Uint8Array(12));
+  async function wrap(secret, pkcs8) {
+    const {mark, key} = await tokenKey(secret), iv = crypto.getRandomValues(new Uint8Array(12));
     return {mark, iv:toText(iv), data:toText(new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM", iv}, key, pkcs8)))};
   }
-  async function unwrap(token, file) {
-    const {mark, key} = await tokenKey(token), item = file.wraps.find((entry) => entry.mark === mark);
+  async function unwrap(secret, file) {
+    const {mark, key} = await tokenKey(secret), item = file.wraps.find((entry) => entry.mark === mark);
     return item ? new Uint8Array(await crypto.subtle.decrypt({name:"AES-GCM", iv:toBytes(item.iv)}, key, toBytes(item.data))) : null;
   }
   const importPublic = (spki) => crypto.subtle.importKey("spki", toBytes(spki), RSA, false, ["encrypt"]);
@@ -55,33 +56,33 @@ const privatePosts = (() => {
   }
 
   // 글 페이지에서 씁니다. 이 토큰으로 열 수 없으면 false 를 돌려줍니다.
-  async function unlock(token) {
-    const file = await readFile(token), pkcs8 = file && await unwrap(token, file);
+  async function unlock(token, secret = token) {
+    const file = await readFile(token), pkcs8 = file && await unwrap(secret, file);
     if (!pkcs8) return false;
     await use(file, pkcs8);
     return true;
   }
 
   // 글 관리에서 씁니다. 열쇠가 없으면 만들고, 새 토큰이면 이 브라우저에 남은 열쇠로 새 항목을 더합니다.
-  async function prepare(token) {
+  async function prepare(token, secret = token) {
     for (let attempt = 0; ; attempt++) {
       try {
         const file = await readFile(token);
         if (!file) {
           const pair = await crypto.subtle.generateKey({...RSA, modulusLength:WRAPPED * 8, publicExponent:new Uint8Array([1, 0, 1])}, true, ["encrypt", "decrypt"]);
           const pkcs8 = new Uint8Array(await crypto.subtle.exportKey("pkcs8", pair.privateKey));
-          const keys = {public:toText(new Uint8Array(await crypto.subtle.exportKey("spki", pair.publicKey))), wraps:[await wrap(token, pkcs8)]};
+          const keys = {public:toText(new Uint8Array(await crypto.subtle.exportKey("spki", pair.publicKey))), wraps:[await wrap(secret, pkcs8)]};
           await writeFile(token, "Add private post key", keys);
           await use(keys, pkcs8);
           backup(keys, pkcs8);
           return true;
         }
-        let pkcs8 = await unwrap(token, file);
+        let pkcs8 = await unwrap(secret, file);
         if (!pkcs8) {
           const saved = JSON.parse(localStorage.getItem(BACKUP) || "null");
           if (!saved || saved.public !== file.public) return false;
           pkcs8 = toBytes(saved.key);
-          await writeFile(token, "Update private post key", {public:file.public, wraps:[...file.wraps, await wrap(token, pkcs8)]}, file.sha);
+          await writeFile(token, "Update private post key", {public:file.public, wraps:[...file.wraps, await wrap(secret, pkcs8)]}, file.sha);
         }
         await use(file, pkcs8);
         backup(file, pkcs8);

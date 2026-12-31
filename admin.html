@@ -19,6 +19,7 @@ permalink: /admin.html
     .panel{margin:18px 0 30px;padding:clamp(20px,4vw,30px);border:1px solid var(--line);border-radius:14px;background:var(--card)}h2{margin:0 0 10px;font-size:1.25rem}p{color:var(--muted)}.guide{padding:15px 17px;border-left:3px solid var(--blue);background:#080d17;font-size:.9rem}.guide ol{margin:8px 0 0;padding-left:20px}.guide a{color:#7dd3fc;text-decoration:underline;text-underline-offset:3px}.small{font-size:.82rem;color:var(--muted)}
     label{display:block;margin:16px 0 6px;font-weight:700;font-size:.9rem}input,select,textarea{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:8px;background:#030408;color:var(--ink);font:inherit}input:focus,select:focus,textarea:focus{outline:2px solid #7c6fe0;outline-offset:1px}textarea{min-height:220px;resize:vertical}button,.button{display:inline-flex;justify-content:center;align-items:center;gap:8px;margin-top:14px;padding:10px 15px;border:0;border-radius:8px;background:linear-gradient(110deg,var(--blue),var(--purple));color:#111322;font:inherit;font-weight:800;font-size:.9rem;cursor:pointer}button:disabled{opacity:.55;cursor:wait}.secondary{background:#121626;color:var(--ink);border:1px solid var(--line)}.delete{margin:0;padding:7px 10px;background:#241018;color:#fecdd3;border:1px solid #51222f;font-size:.8rem}
     .toolbar{display:flex;flex-wrap:wrap;gap:7px;margin:8px 0;padding:10px;border:1px solid var(--line);border-radius:9px;background:#05070d}.tool{margin:0;padding:7px 10px;background:#121626;color:var(--ink);border:1px solid var(--line);font-size:.82rem}.tool:hover{border-color:var(--purple);color:#d9ccff}.editor-hint{margin:6px 0;color:var(--muted);font-size:.8rem}
+    #link-status:empty{display:none}.google-button{margin-top:10px;padding:13px 26px;background:#fff;color:#1f1f1f;font-size:1rem}
     .status{min-height:1.5em;margin:10px 0 0;color:#a5e1ff;font-size:.9rem}.error{color:#fda4af}.post-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 0;border-top:1px solid var(--line)}.post-row h3{margin:0;font-size:1rem}.post-meta{margin:3px 0 0;color:var(--muted);font-size:.8rem}.post-dates{margin:4px 0 0;color:#8793ad;font-size:.76rem;line-height:1.5}.sort-control{max-width:340px}.sort-control label{margin-top:12px}.empty{padding:16px;border:1px dashed var(--line);border-radius:8px;color:var(--muted)}.row-actions{display:flex;align-items:center;gap:8px;flex-shrink:0}.edit{margin:0;padding:7px 10px;background:#101927;color:#bae6fd;border:1px solid #25455c;font-size:.8rem}.foot{margin:34px 0;padding:18px 0;border-top:1px solid var(--line);color:var(--muted);font-size:.82rem}
     .fields{display:grid;grid-template-columns:minmax(0,1fr);gap:0 16px}
     @media(min-width:800px){.fields{grid-template-columns:minmax(0,2fr) repeat(3,minmax(0,1fr))}.info-fields{grid-template-columns:repeat(4,minmax(0,1fr))}}
@@ -49,9 +50,14 @@ permalink: /admin.html
   <div class="wrap">
     <header class="top"><a class="brand" href="/">GMRTOR</a><div class="top-tools"><a class="back" href="/">← 홈으로</a><button id="logout-button" class="secondary" type="button" hidden>로그아웃</button></div></header>
     <main>
-      <section class="hero"><div class="kicker">AUTHOR AREA</div><h1>글 관리</h1><p>GitHub 계정을 확인한 뒤 글을 작성·수정·삭제할 수 있습니다.</p></section>
+      <section class="hero"><div class="kicker">AUTHOR AREA</div><h1>글 관리</h1><p>로그인한 뒤 글을 작성·수정·삭제할 수 있습니다.</p></section>
       <section id="login-panel" class="panel" aria-labelledby="login-title">
         <h2 id="login-title">작성자 확인</h2>
+        <div id="google-login" hidden>
+          <button id="google-button" class="google-button" type="button" disabled>구글 계정으로 로그인</button>
+          <p class="small">블로그 주인의 구글 계정으로만 들어올 수 있습니다. 새로고침하거나 블로그의 다른 페이지에 다녀와도 유지되고, 로그아웃하거나 이 탭을 닫으면 끝납니다.</p>
+        </div>
+        <div id="token-login">
         <div class="guide">
           <strong>처음 한 번만 준비해 주세요</strong>
           <ol>
@@ -61,13 +67,15 @@ permalink: /admin.html
             <li>만든 토큰을 아래 칸에 붙여 넣고 계정을 확인합니다.</li>
           </ol>
         </div>
-        <p class="small">토큰은 GitHub 계정 확인과 이 저장소의 글 처리에만 사용됩니다. 다른 서비스로 보내지 않습니다. 한 번 입력하면 새로고침하거나 블로그의 다른 페이지에 다녀와도 유지되고, 로그아웃하거나 이 탭을 닫으면 지워집니다. 여럿이 쓰는 컴퓨터에서는 꼭 로그아웃해 주세요. 토큰을 다른 사람과 공유하지 마세요.</p>
+        <p id="token-note" class="small">토큰은 GitHub 계정 확인과 이 저장소의 글 처리에만 사용됩니다. 다른 서비스로 보내지 않습니다. 한 번 입력하면 새로고침하거나 블로그의 다른 페이지에 다녀와도 유지되고, 로그아웃하거나 이 탭을 닫으면 지워집니다. 여럿이 쓰는 컴퓨터에서는 꼭 로그아웃해 주세요. 토큰을 다른 사람과 공유하지 마세요.</p>
         <label for="token">Fine-grained token</label>
         <input id="token" type="password" autocomplete="off" spellcheck="false" placeholder="GitHub token 붙여 넣기">
         <button id="login-button" type="button">계정 확인</button>
+        </div>
         <p id="login-status" class="status" role="status" aria-live="polite"></p>
       </section>
 
+      <p id="link-status" class="status" role="status" aria-live="polite"></p>
       <div id="editor" hidden>
         <section class="panel" aria-labelledby="write-title">
           <h2 id="write-title">새 글 작성</h2>
@@ -82,7 +90,7 @@ permalink: /admin.html
             <div><label for="date">작성 날짜</label><input id="date" name="date" type="date" required></div>
             <div class="new-only"><label for="access">공개 범위</label><select id="access" name="access"><option value="">모두에게 공개</option><option value="private">나만 보기</option></select></div>
             </div>
-            <p id="access-hint" class="editor-hint new-only">글 내용과 사진은 암호화해 올리고, 이 토큰으로 로그인해야 보입니다. 제목, 날짜, 카테고리, 소개, 태그, 난이도, 출처, 도구는 누구나 볼 수 있으니 스포일러를 적지 마세요.</p>
+            <p id="access-hint" class="editor-hint new-only">글 내용과 사진은 암호화해 올리고, 로그인해야 보입니다. 제목, 날짜, 카테고리, 소개, 태그, 난이도, 출처, 도구는 누구나 볼 수 있으니 스포일러를 적지 마세요.</p>
             <div class="new-only"><label for="description">짧은 소개</label><input id="description" name="description" maxlength="180" placeholder="목록에 표시할 한 줄 소개"></div>
             <div class="fields info-fields new-only">
             <div><label for="tags">태그</label><input id="tags" name="tags" maxlength="200" placeholder="쉼표로 나누기: sudo, pwnable"></div>
@@ -112,7 +120,7 @@ permalink: /admin.html
         <div class="side">
         <section class="panel" id="drafts-panel" aria-labelledby="drafts-title" hidden>
           <h2 id="drafts-title">임시저장한 글</h2>
-          <p class="small">블로그에는 공개되지 않습니다. 다른 브라우저에서도 같은 토큰으로 로그인하면 이어서 쓸 수 있습니다.</p>
+          <p class="small">블로그에는 공개되지 않습니다. 다른 브라우저에서도 로그인하면 이어서 쓸 수 있습니다.</p>
           <p id="drafts-unreadable" class="small" hidden></p>
           <div id="draft-list"></div>
         </section>
@@ -125,7 +133,7 @@ permalink: /admin.html
         </section>
         <section class="panel" aria-labelledby="trash-title">
           <h2 id="trash-title">보관함</h2>
-          <p class="small">지운 글을 14일 동안 되살릴 수 있습니다. 다른 브라우저에서도 같은 토큰으로 로그인하면 보입니다. 임시저장 글은 암호화해 보관하므로 다른 사람은 읽을 수 없습니다.</p>
+          <p class="small">지운 글을 14일 동안 되살릴 수 있습니다. 다른 브라우저에서도 로그인하면 보입니다. 임시저장 글은 암호화해 보관하므로 다른 사람은 읽을 수 없습니다.</p>
           <p id="trash-status" class="status" role="status" aria-live="polite"></p>
           <div id="trash-list"></div>
           <p id="trash-unreadable" class="small" hidden></p>
@@ -148,6 +156,7 @@ permalink: /admin.html
 <div id="publish-note" class="publish-note" role="status" hidden></div>
 <script src="/assets/post.js?v={{ site.time | date: '%s' }}"></script>
 <script src="/assets/admin-editor.js?v={{ site.time | date: '%s' }}"></script>
+<script src="/assets/firebase-config.js?v={{ site.time | date: '%s' }}"></script>
 <script src="/assets/private.js?v={{ site.time | date: '%s' }}"></script>
 <script>
 (() => {
@@ -168,6 +177,16 @@ permalink: /admin.html
     save(value) { try { sessionStorage.setItem(TOKEN_KEY, value); } catch (_) {} },
     clear() { try { sessionStorage.removeItem(TOKEN_KEY); } catch (_) {} }
   };
+  // 구글로 로그인하면 글을 올리는 토큰과 글을 잠그는 값이 따로입니다. 그래서 토큰을 바꿔도 잠긴 글이 그대로 열립니다.
+  const SECRET_KEY = "gmrtor-secret";
+  const secretStore = {
+    read() { try { return sessionStorage.getItem(SECRET_KEY) || ""; } catch (_) { return ""; } },
+    save(value) { try { sessionStorage.setItem(SECRET_KEY, value); } catch (_) {} },
+    clear() { try { sessionStorage.removeItem(SECRET_KEY); } catch (_) {} }
+  };
+  const lockSecrets = new Map();
+  const lockSecret = (value) => lockSecrets.get(value) || value;
+  let linking = null; // 구글 로그인은 했고, 토큰을 받아 연결하는 중
   let busy = false;
   let editingPost = null;
   let continuingPost = null; // 이 글 아래에 이어 쓰는 중
@@ -466,12 +485,18 @@ permalink: /admin.html
     return "/repos/" + REPO + "/contents/" + encoded + (withRef ? "?ref=" + BRANCH : "");
   }
 
-  async function verify() {
-    if (busy) return;
+  function verifyInput() {
     const candidate = tokenInput.value.trim();
     if (!candidate) { setStatus("login-status", "Fine-grained token을 입력해 주세요.", true); return; }
+    if (window.FIREBASE_CONFIG && !linking) return;
+    return verify(candidate, linking ? linking.secret : "");
+  }
+
+  // secret 은 구글 로그인으로 받은 잠금 값입니다. 토큰만으로 로그인하면 비어 있습니다.
+  async function verify(candidate, secret) {
+    if (busy) return;
     busy = true;
-    byId("login-button").disabled = true;
+    byId("login-button").disabled = byId("google-button").disabled = true;
     setStatus("login-status", "GitHub 계정을 확인하고 있습니다.");
     try {
       const user = await request("/user", candidate);
@@ -479,8 +504,11 @@ permalink: /admin.html
         throw Object.assign(new Error("이 블로그의 작성자 GitHub 계정(chansu8472-cpu)으로 만든 토큰을 사용해 주세요."), {status:401});
       }
       await request("/repos/" + REPO, candidate);
+      if (linking) secret = await linkToken(candidate, linking.secret);
+      if (secret) lockSecrets.set(candidate, secret); else lockSecrets.delete(candidate);
       token = candidate;
       tokenStore.save(candidate);
+      if (secret) secretStore.save(secret); else secretStore.clear();
       tokenInput.value = "";
       byId("logout-button").hidden = false;
       loginPanel.hidden = true;
@@ -492,21 +520,100 @@ permalink: /admin.html
       renderTrash();
       draftImages.clean(new Set([...Object.values(readDrafts()), ...readDraftTrash()].flatMap((draft) => draftImageIds(draft.body || ""))));
       // 열쇠를 준비하지 못해도 공개 글은 그대로 관리할 수 있습니다.
-      await privatePosts.prepare(candidate).catch(() => false);
+      await privatePosts.prepare(candidate, lockSecret(candidate)).catch(() => false);
       const next = new URLSearchParams(location.search).get("next") || "";
       if (/^\/posts\/[^/\\]+\/$/.test(next)) { busy = false; location.replace(next); return; }
       await loadPosts();
       resumeLatestDraft();
       loadDeletedPosts();
       runTrashSync().then(resumeLatestDraft);
+      return "ok";
     } catch (error) {
       // 쓸 수 없는 토큰만 지웁니다. 인터넷이 끊긴 것이라면 다시 확인할 수 있게 남겨 둡니다.
-      if (error.status === 401) tokenStore.clear();
-      setStatus("login-status", error.message || "계정을 확인하지 못했습니다.", true);
+      if (error.status === 401) { tokenStore.clear(); secretStore.clear(); }
+      setStatus("login-status", error.name === "FirebaseError" || String(error.code || "").includes("/") ? googleError(error) : error.message || "계정을 확인하지 못했습니다.", true);
+      return error.status === 401 ? "expired" : "failed";
     } finally {
       busy = false;
       byId("login-button").disabled = false;
+      byId("google-button").disabled = !window.ownerLogin;
     }
+  }
+
+  function googleError(error) {
+    const code = String(error && error.code || "").replace(/^(auth|firestore)\//, "");
+    if (code === "popup-closed-by-user" || code === "cancelled-popup-request" || code === "user-cancelled") return "구글 로그인을 취소했습니다.";
+    if (code === "popup-blocked") return "브라우저가 로그인 창을 막았습니다. 주소창 옆에서 팝업을 허용한 뒤 다시 눌러 주세요.";
+    if (code === "unauthorized-domain") return "Firebase의 승인된 도메인에 chansu8472-cpu.github.io 를 추가해 주세요.";
+    if (code === "operation-not-allowed" || code === "configuration-not-found") return "Firebase의 Authentication에서 Google 로그인을 켜 주세요.";
+    if (code === "permission-denied") return "이 구글 계정으로는 들어올 수 없습니다. 주인 계정이 맞다면 Firestore 규칙을 확인해 주세요.";
+    if (code === "not-found") return "Firebase에 Firestore 데이터베이스를 먼저 만들어 주세요.";
+    if (code === "network-request-failed" || code === "unavailable") return "Firebase에 연결하지 못했습니다. 인터넷 연결을 확인하고 다시 눌러 주세요.";
+    return "구글 로그인을 마치지 못했습니다." + (code ? " (" + code + ")" : "");
+  }
+
+  function askToken(message) {
+    byId("google-login").hidden = true;
+    byId("token-login").hidden = false;
+    byId("token-login").querySelector(".guide strong").textContent = "쓰던 토큰이 없거나 만료되었다면 새로 만들어 주세요";
+    byId("token-note").textContent = "GitHub에 글을 올리려면 이 토큰이 필요합니다. 내 Firebase에 보관하고 내 구글 계정으로만 꺼냅니다. 다음부터는 입력하지 않아도 됩니다.";
+    setStatus("login-status", message);
+    tokenInput.focus();
+  }
+
+  async function googleLogin() {
+    if (busy || !window.ownerLogin) return;
+    busy = true;
+    linking = null;
+    byId("login-button").disabled = byId("google-button").disabled = true;
+    setStatus("login-status", "새로 열린 창에서 구글 계정을 골라 주세요.");
+    let saved;
+    try {
+      await ownerLogin.signIn();
+      setStatus("login-status", "로그인 정보를 가져오고 있습니다.");
+      saved = await ownerLogin.read();
+    } catch (error) {
+      setStatus("login-status", googleError(error), true);
+      ownerLogin.leave().catch(() => {});
+      return;
+    } finally {
+      busy = false;
+      byId("login-button").disabled = byId("google-button").disabled = false;
+    }
+    if (!saved) {
+      linking = {secret:""};
+      askToken("구글 로그인이 되었습니다. 처음 한 번만 지금까지 쓰던 토큰을 입력해 주세요. 다음부터는 구글 로그인만 하면 됩니다.");
+      return;
+    }
+    const result = await verify(saved.github, saved.secret);
+    if (result === "expired") {
+      linking = {secret:saved.secret};
+      askToken("보관해 둔 GitHub 토큰이 만료되었습니다. 새 토큰을 한 번만 입력해 주세요. 임시저장한 글과 나만 보기 글은 그대로 열립니다.");
+    } else ownerLogin.leave().catch(() => {});
+  }
+
+  // 구글로 로그인한 뒤 받은 토큰을 Firebase 에 보관하고 잠금 값을 돌려줍니다.
+  // 처음 연결할 때는 잠긴 글을 열 수 있는 토큰인지 먼저 확인합니다. 그래야 예전 글이 그대로 열립니다.
+  async function linkToken(candidate, secret) {
+    if (!secret && !await privatePosts.prepare(candidate)) {
+      throw new Error("이 토큰으로는 나만 보기 글을 열 수 없습니다. 지금까지 쓰던 토큰을 넣거나, 글을 쓰던 브라우저에서 다시 해 주세요.");
+    }
+    const saved = await ownerLogin.save({github:candidate, secret:secret || candidate});
+    linking = null;
+    ownerLogin.leave().catch(() => {});
+    setStatus("link-status", "연결했습니다. 다음부터는 구글 로그인만 하면 됩니다.");
+    return saved.secret;
+  }
+
+  function setUpGoogle() {
+    if (!window.FIREBASE_CONFIG) return;
+    byId("google-login").hidden = false;
+    byId("token-login").hidden = true;
+    const script = document.createElement("script");
+    script.src = "/assets/vendor/firebase-login.js";
+    script.onload = () => { if (!busy) byId("google-button").disabled = false; };
+    script.onerror = () => setStatus("login-status", "구글 로그인을 불러오지 못했습니다. 인터넷 연결을 확인하고 새로고침해 주세요.", true);
+    document.head.append(script);
   }
 
   async function loadPosts(keepVisiblePosts) {
@@ -763,7 +870,7 @@ permalink: /admin.html
   }
 
   async function trashKey(secret, salt) {
-    const material = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), "HKDF", false, ["deriveKey"]);
+    const material = await crypto.subtle.importKey("raw", new TextEncoder().encode(lockSecret(secret)), "HKDF", false, ["deriveKey"]);
     return crypto.subtle.deriveKey({name:"HKDF", hash:"SHA-256", salt, info:new TextEncoder().encode("gmrtor draft trash v1")}, material, {name:"AES-GCM", length:256}, false, ["encrypt", "decrypt"]);
   }
 
@@ -864,7 +971,7 @@ permalink: /admin.html
 
   // 어느 토큰으로 암호화했는지 구별하는 표시입니다. 토큰을 되찾을 수는 없습니다.
   async function tokenMark(secret) {
-    const material = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), "HKDF", false, ["deriveBits"]);
+    const material = await crypto.subtle.importKey("raw", new TextEncoder().encode(lockSecret(secret)), "HKDF", false, ["deriveBits"]);
     return hex(await crypto.subtle.deriveBits({name:"HKDF", hash:"SHA-256", salt:new Uint8Array(16), info:new TextEncoder().encode("gmrtor token mark v1")}, material, 64));
   }
 
@@ -1435,7 +1542,7 @@ permalink: /admin.html
     if (locked && !privatePosts.ready()) { setStatus("write-status", "나만 보기 글의 열쇠를 준비하지 못해 올리지 않았습니다. 새로고침해 다시 로그인해 주세요. 쓴 내용은 임시저장되어 있습니다.", true); return; }
     const confirmed = await confirmAction(locked
       ? {title:part ? "‘" + title + "’ 글 아래에 올릴까요?" : "‘" + title + "’ 글을 나만 보기로 올릴까요?",
-        message:"내용과 사진은 암호화되어 토큰으로 로그인해야 보입니다. " + (wasPublic ? "이미 공개했던 내용은 GitHub 변경 기록에 남아 다른 사람이 찾아볼 수 있습니다." : part ? "이어 쓰는 제목도 다른 사람에게는 보이지 않습니다." : "제목, 소개, 태그 같은 정보는 누구나 볼 수 있습니다."), action:part ? "아래에 이어 올리기" : "나만 보기로 올리기"}
+        message:"내용과 사진은 암호화되어 로그인해야 보입니다. " + (wasPublic ? "이미 공개했던 내용은 GitHub 변경 기록에 남아 다른 사람이 찾아볼 수 있습니다." : part ? "이어 쓰는 제목도 다른 사람에게는 보이지 않습니다." : "제목, 소개, 태그 같은 정보는 누구나 볼 수 있습니다."), action:part ? "아래에 이어 올리기" : "나만 보기로 올리기"}
       : isEditing && !part && !wasPublic
       ? {title:"이 글을 모두에게 공개할까요?", message:"‘" + targetPost.title + "’ 글의 잠금이 풀리고, 내용과 사진을 누구나 볼 수 있게 됩니다. 다시 잠가도 GitHub 변경 기록에는 남습니다.", action:"모두에게 공개", danger:true}
       : part
@@ -1546,9 +1653,14 @@ permalink: /admin.html
   function logout() {
     flushDraft();
     tokenStore.clear();
+    secretStore.clear();
+    lockSecrets.clear();
+    linking = null;
     privatePosts.forget();
     token = "";
     byId("logout-button").hidden = true;
+    if (window.FIREBASE_CONFIG) { byId("google-login").hidden = false; byId("token-login").hidden = true; }
+    setStatus("link-status", "");
     postsLoaded = false;
     resetEditor();
     byId("post-list").replaceChildren();
@@ -1558,16 +1670,18 @@ permalink: /admin.html
     unreadableTrash = unreadableDrafts = 0;
     editor.hidden = true;
     loginPanel.hidden = false;
-    setStatus("login-status", "로그아웃했습니다. 입력했던 토큰을 지웠습니다.");
-    tokenInput.focus();
+    setStatus("login-status", "로그아웃했습니다.");
+    (window.ownerLogin ? byId("google-button") : tokenInput).focus();
   }
 
   async function restoreLogin() {
-    const saved = tokenStore.read();
+    const saved = tokenStore.read(), secret = secretStore.read();
     if (!saved) return;
+    // 구글 로그인을 켠 뒤에는 토큰만으로 들어왔던 탭도 다시 로그인하게 합니다.
+    if (window.FIREBASE_CONFIG && !secret) { tokenStore.clear(); return; }
     loginPanel.classList.add("restoring");
-    tokenInput.value = saved;
-    await verify();
+    if (!secret) tokenInput.value = saved;
+    if (await verify(saved, secret) === "expired" && secret) setStatus("login-status", "로그인이 만료되었습니다. 구글 계정으로 다시 로그인해 주세요.", true);
     loginPanel.classList.remove("restoring");
     if (!token && !tokenStore.read()) tokenInput.value = "";
   }
@@ -1576,8 +1690,9 @@ permalink: /admin.html
   window.addEventListener("focus", () => { if (token && Date.now() - trashSyncedAt > 10000) runTrashSync(); });
   setInterval(() => { if (token && document.visibilityState === "visible" && Date.now() - trashSyncedAt > 60000) runTrashSync(); }, 15000);
   window.addEventListener("blur", () => { flushDraft(); if (token && draftsPending) runTrashSync(); });
-  byId("login-button").addEventListener("click", verify);
-  tokenInput.addEventListener("keydown", (event) => { if (event.key === "Enter") verify(); });
+  byId("login-button").addEventListener("click", verifyInput);
+  byId("google-button").addEventListener("click", googleLogin);
+  tokenInput.addEventListener("keydown", (event) => { if (event.key === "Enter") verifyInput(); });
   byId("post-form").addEventListener("submit", createPost);
   byId("cancel-edit").addEventListener("click", async () => {
     if (busy) return;
@@ -1608,13 +1723,14 @@ permalink: /admin.html
     flushDraft();
     if (await confirmAction({title:"로그아웃할까요?", danger:draftFailed, action:"로그아웃", message:draftFailed
       ? "지금 쓰던 글을 임시저장하지 못했습니다. 로그아웃하면 쓰던 내용이 사라집니다."
-      : "다시 글을 쓰려면 토큰을 다시 입력해야 합니다. 임시저장한 글은 이 브라우저에 남습니다."})) logout();
+      : "다시 글을 쓰려면 다시 로그인해야 합니다. 임시저장한 글은 이 브라우저에 남습니다."})) logout();
   });
   // 저장 중이거나 임시저장에 실패했을 때만 창을 닫기 전에 브라우저가 한 번 더 묻습니다.
   window.addEventListener("beforeunload", (event) => {
     flushDraft();
     if (busy || (token && draftFailed)) event.preventDefault();
   });
+  setUpGoogle();
   restoreLogin();
 })();
 </script>
