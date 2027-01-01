@@ -53,24 +53,24 @@ permalink: /admin.html
       <section class="hero"><div class="kicker">AUTHOR AREA</div><h1>글 관리</h1><p>로그인한 뒤 글을 작성·수정·삭제할 수 있습니다.</p></section>
       <section id="login-panel" class="panel" aria-labelledby="login-title">
         <h2 id="login-title">작성자 확인</h2>
-        <div id="google-login" hidden>
+        <div id="google-login">
           <button id="google-button" class="google-button" type="button" disabled>구글 계정으로 로그인</button>
           <p class="small">블로그 주인의 구글 계정으로만 들어올 수 있습니다. 새로고침하거나 블로그의 다른 페이지에 다녀와도 유지되고, 로그아웃하거나 이 탭을 닫으면 끝납니다.</p>
         </div>
-        <div id="token-login">
+        <div id="token-login" hidden>
         <div class="guide">
-          <strong>처음 한 번만 준비해 주세요</strong>
+          <strong>쓰던 토큰이 없거나 만료되었다면 새로 만들어 주세요</strong>
           <ol>
             <li><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">GitHub에서 Fine-grained token 만들기</a></li>
             <li>Resource owner를 <strong>chansu8472-cpu</strong>, Repository access를 이 블로그 저장소 하나로 선택합니다.</li>
             <li>Repository permissions에서 <strong>Contents: Read and write</strong>를 선택하고 토큰을 만듭니다.</li>
-            <li>만든 토큰을 아래 칸에 붙여 넣고 계정을 확인합니다.</li>
+            <li>만든 토큰을 아래 칸에 붙여 넣고 연결합니다.</li>
           </ol>
         </div>
-        <p id="token-note" class="small">토큰은 GitHub 계정 확인과 이 저장소의 글 처리에만 사용됩니다. 다른 서비스로 보내지 않습니다. 한 번 입력하면 새로고침하거나 블로그의 다른 페이지에 다녀와도 유지되고, 로그아웃하거나 이 탭을 닫으면 지워집니다. 여럿이 쓰는 컴퓨터에서는 꼭 로그아웃해 주세요. 토큰을 다른 사람과 공유하지 마세요.</p>
-        <label for="token">Fine-grained token</label>
+        <p class="small">GitHub에 글을 올리려면 이 토큰이 필요합니다. 내 Firebase에 보관하고 내 구글 계정으로만 꺼냅니다. 다음부터는 입력하지 않아도 됩니다. 토큰을 다른 사람과 공유하지 마세요.</p>
+        <label for="token">GitHub 토큰</label>
         <input id="token" type="password" autocomplete="off" spellcheck="false" placeholder="GitHub token 붙여 넣기">
-        <button id="login-button" type="button">계정 확인</button>
+        <button id="login-button" type="button">연결하기</button>
         </div>
         <p id="login-status" class="status" role="status" aria-live="polite"></p>
       </section>
@@ -358,7 +358,7 @@ permalink: /admin.html
     let data = {};
     try { data = await response.json(); } catch (_) {}
     if (!response.ok) {
-      const message = response.status === 401 ? "토큰이 유효하지 않거나 만료되었습니다. 다시 확인해 주세요."
+      const message = response.status === 401 ? "GitHub 토큰이 유효하지 않거나 만료되었습니다."
         : response.status === 403 ? "저장소의 Contents 읽기/쓰기 권한을 확인해 주세요."
         : response.status === 404 ? "저장소 또는 글을 찾을 수 없습니다. 토큰의 저장소 범위를 확인해 주세요."
         : response.status === 409 ? "글이 다른 변경으로 갱신되어 저장하지 못했습니다. 목록을 새로고침한 뒤 다시 수정해 주세요."
@@ -487,12 +487,12 @@ permalink: /admin.html
 
   function verifyInput() {
     const candidate = tokenInput.value.trim();
-    if (!candidate) { setStatus("login-status", "Fine-grained token을 입력해 주세요.", true); return; }
-    if (window.FIREBASE_CONFIG && !linking) return;
-    return verify(candidate, linking ? linking.secret : "");
+    if (!candidate) { setStatus("login-status", "GitHub 토큰을 입력해 주세요.", true); return; }
+    if (!linking) return;
+    return verify(candidate, linking.secret);
   }
 
-  // secret 은 구글 로그인으로 받은 잠금 값입니다. 토큰만으로 로그인하면 비어 있습니다.
+  // secret 은 구글 로그인으로 받은 잠금 값입니다. 처음 연결할 때만 비어 있습니다.
   async function verify(candidate, secret) {
     if (busy) return;
     busy = true;
@@ -505,10 +505,10 @@ permalink: /admin.html
       }
       await request("/repos/" + REPO, candidate);
       if (linking) secret = await linkToken(candidate, linking.secret);
-      if (secret) lockSecrets.set(candidate, secret); else lockSecrets.delete(candidate);
+      lockSecrets.set(candidate, secret);
       token = candidate;
       tokenStore.save(candidate);
-      if (secret) secretStore.save(secret); else secretStore.clear();
+      secretStore.save(secret);
       tokenInput.value = "";
       byId("logout-button").hidden = false;
       loginPanel.hidden = true;
@@ -555,8 +555,6 @@ permalink: /admin.html
   function askToken(message) {
     byId("google-login").hidden = true;
     byId("token-login").hidden = false;
-    byId("token-login").querySelector(".guide strong").textContent = "쓰던 토큰이 없거나 만료되었다면 새로 만들어 주세요";
-    byId("token-note").textContent = "GitHub에 글을 올리려면 이 토큰이 필요합니다. 내 Firebase에 보관하고 내 구글 계정으로만 꺼냅니다. 다음부터는 입력하지 않아도 됩니다.";
     setStatus("login-status", message);
     tokenInput.focus();
   }
@@ -606,9 +604,6 @@ permalink: /admin.html
   }
 
   function setUpGoogle() {
-    if (!window.FIREBASE_CONFIG) return;
-    byId("google-login").hidden = false;
-    byId("token-login").hidden = true;
     const script = document.createElement("script");
     script.src = "/assets/vendor/firebase-login.js";
     script.onload = () => { if (!busy) byId("google-button").disabled = false; };
@@ -687,7 +682,7 @@ permalink: /admin.html
       const meta = document.createElement("p");
       meta.className = "post-meta";
       const categoryName = CATEGORIES[post.category] || post.category || "카테고리 없음";
-      meta.textContent = categoryName + (post.locked || isPrivate(post.markdown || "") ? " · 나만 보기" : "") + (post.locked ? " · 이 토큰으로는 열 수 없습니다. 글을 쓰던 브라우저에서 새 토큰으로 한 번 로그인해 주세요." : "");
+      meta.textContent = categoryName + (post.locked || isPrivate(post.markdown || "") ? " · 나만 보기" : "") + (post.locked ? " · 지금은 열 수 없습니다. 글을 쓰던 브라우저에서 다시 로그인해 주세요." : "");
       const dates = document.createElement("p");
       dates.className = "post-dates";
       dates.textContent = "처음 작성 " + formatTimestamp(post.createdAt, post.date) + " · 마지막 수정 " + formatTimestamp(post.updatedAt, post.date) + (partDates(post.markdown || "").length ? " · 이어 쓴 글 " + partDates(post.markdown).length + "개" : "");
@@ -845,7 +840,7 @@ permalink: /admin.html
     return true;
   }
 
-  /* 다른 브라우저와 나누는 임시저장과 보관함: 저장소가 공개라서 토큰으로 만든 키로 암호화한 파일만 별도 브랜치에 둡니다.
+  /* 다른 브라우저와 나누는 임시저장과 보관함: 저장소가 공개라서 Firebase 에 둔 잠금 값으로 만든 키로 암호화한 파일만 별도 브랜치에 둡니다.
      글마다 <이름>/post 와 <이름>/<사진 id> 파일이 있습니다. 이름은 임시저장이 d-<해시>, 보관함이 <지운 시각>-<임의 문자>입니다. */
   const TRASH_BRANCH = "draft-trash";
   const DRAFT_TRASH_GONE_KEY = "gmrtor-draft-trash-gone";
@@ -969,7 +964,7 @@ permalink: /admin.html
   const draftFolder = async (key) => "d-" + hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key))).slice(0, 24);
   const sameDraft = (a, b) => ["title", "category", "date", "description", ...INFO_FIELDS, "body"].every((field) => (a[field] || "") === (b[field] || ""));
 
-  // 어느 토큰으로 암호화했는지 구별하는 표시입니다. 토큰을 되찾을 수는 없습니다.
+  // 어느 잠금 값으로 암호화했는지 구별하는 표시입니다. 잠금 값을 되찾을 수는 없습니다.
   async function tokenMark(secret) {
     const material = await crypto.subtle.importKey("raw", new TextEncoder().encode(lockSecret(secret)), "HKDF", false, ["deriveBits"]);
     return hex(await crypto.subtle.deriveBits({name:"HKDF", hash:"SHA-256", salt:new Uint8Array(16), info:new TextEncoder().encode("gmrtor token mark v1")}, material, 64));
@@ -1221,7 +1216,7 @@ permalink: /admin.html
     const local = readDraftTrash(), localIds = new Set(local.map((item) => item.id)), gone = new Set(readGone());
     const elsewhere = [...remoteTrash.values()].filter((item) => !localIds.has(item.id) && !gone.has(item.id) && trashTime(item.id) > trashLimit());
     byId("trash-unreadable").hidden = !unreadableTrash;
-    byId("trash-unreadable").textContent = "다른 토큰으로 지운 임시저장 글 " + unreadableTrash + "개는 여기서 열 수 없습니다. 지울 때 쓴 토큰으로 로그인하거나, 지운 브라우저에서 되살려 주세요.";
+    byId("trash-unreadable").textContent = "예전 토큰으로 지운 임시저장 글 " + unreadableTrash + "개는 여기서 열 수 없습니다. 지운 브라우저에서 되살려 주세요.";
     const items = [
       ...deletedPosts.filter((item) => !live.has(item.path) && new Date(item.deletedAt).getTime() > trashLimit()).map((item) => ({...item, kind:"올렸던 글", restore:() => restorePost(item)})),
       ...[...local, ...elsewhere].map((item) => ({...item, kind:"임시저장", restore:() => {
@@ -1275,7 +1270,7 @@ permalink: /admin.html
     const entries = Object.entries(readDrafts()).sort((a, b) => (b[1].savedAt || "").localeCompare(a[1].savedAt || ""));
     byId("drafts-panel").hidden = !entries.length && !unreadableDrafts;
     byId("drafts-unreadable").hidden = !unreadableDrafts;
-    byId("drafts-unreadable").textContent = "다른 토큰으로 쓴 임시저장 글 " + unreadableDrafts + "개는 여기서 열 수 없습니다. 그 글을 쓴 토큰으로 로그인하거나, 쓰던 브라우저에서 새 토큰으로 로그인해 주세요.";
+    byId("drafts-unreadable").textContent = "예전 토큰으로 쓴 임시저장 글 " + unreadableDrafts + "개는 여기서 열 수 없습니다. 그 글을 쓰던 브라우저에서 로그인해 주세요.";
     byId("draft-list").replaceChildren(...entries.map(([key, draft]) => {
       const row = document.createElement("article");
       row.className = "post-row";
@@ -1327,7 +1322,7 @@ permalink: /admin.html
     if (draft.path) {
       if (!postsLoaded) { setStatus("write-status", "글 목록을 불러온 뒤에 이어 쓸 수 있습니다. 잠시 후 다시 눌러 주세요.", true); return; }
       const post = loadedPosts.find((item) => item.path === draft.path);
-      if (post && post.locked) { setStatus("write-status", "이 토큰으로는 원래 글을 열 수 없어 이어 쓸 수 없습니다. 임시저장한 내용은 그대로 있습니다.", true); return; }
+      if (post && post.locked) { setStatus("write-status", "원래 글을 열 수 없어 이어 쓸 수 없습니다. 임시저장한 내용은 그대로 있습니다.", true); return; }
       if (post && draft.part) continuePost(post);
       else if (post) {
         editPost(post);
@@ -1659,7 +1654,8 @@ permalink: /admin.html
     privatePosts.forget();
     token = "";
     byId("logout-button").hidden = true;
-    if (window.FIREBASE_CONFIG) { byId("google-login").hidden = false; byId("token-login").hidden = true; }
+    byId("google-login").hidden = false;
+    byId("token-login").hidden = true;
     setStatus("link-status", "");
     postsLoaded = false;
     resetEditor();
@@ -1671,19 +1667,16 @@ permalink: /admin.html
     editor.hidden = true;
     loginPanel.hidden = false;
     setStatus("login-status", "로그아웃했습니다.");
-    (window.ownerLogin ? byId("google-button") : tokenInput).focus();
+    byId("google-button").focus();
   }
 
   async function restoreLogin() {
     const saved = tokenStore.read(), secret = secretStore.read();
     if (!saved) return;
-    // 구글 로그인을 켠 뒤에는 토큰만으로 들어왔던 탭도 다시 로그인하게 합니다.
-    if (window.FIREBASE_CONFIG && !secret) { tokenStore.clear(); return; }
+    if (!secret) { tokenStore.clear(); return; }
     loginPanel.classList.add("restoring");
-    if (!secret) tokenInput.value = saved;
-    if (await verify(saved, secret) === "expired" && secret) setStatus("login-status", "로그인이 만료되었습니다. 구글 계정으로 다시 로그인해 주세요.", true);
+    if (await verify(saved, secret) === "expired") setStatus("login-status", "로그인이 만료되었습니다. 구글 계정으로 다시 로그인해 주세요.", true);
     loginPanel.classList.remove("restoring");
-    if (!token && !tokenStore.read()) tokenInput.value = "";
   }
 
   // 다른 브라우저에서 쓰거나 지우고 이 창으로 돌아왔을 때 다시 맞춥니다.

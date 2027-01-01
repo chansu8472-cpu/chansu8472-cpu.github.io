@@ -2,9 +2,8 @@
 
    저장소가 공개라서 본문과 사진은 암호화한 것만 올립니다.
    - 잠그기: 글마다 새 AES 키로 암호화하고, 그 키를 공개 키(RSA)로 감쌉니다.
-   - 열기: 개인 키가 필요합니다. 개인 키는 토큰으로 만든 키로 암호화해 private-key.json 에 둡니다.
-   토큰을 새로 만들면, 전에 로그인했던 브라우저에 남은 개인 키로 새 토큰용 항목을 더합니다.
-   구글로 로그인하면 토큰 대신 Firebase 에 둔 잠금 값(secret)을 쓰므로, 토큰을 바꿔도 그대로 열립니다. */
+   - 열기: 개인 키가 필요합니다. 개인 키는 잠금 값(secret)으로 만든 키로 암호화해 private-key.json 에 둡니다.
+   잠금 값은 Firebase 에 있어 GitHub 토큰을 바꿔도 그대로 열립니다. */
 const privatePosts = (() => {
   const REPO_FILE = "https://api.github.com/repos/chansu8472-cpu/chansu8472-cpu.github.io/contents/private-key.json";
   const BACKUP = "gmrtor-private-key";
@@ -55,7 +54,7 @@ const privatePosts = (() => {
     privateKey = await crypto.subtle.importKey("pkcs8", pkcs8, RSA, false, ["decrypt"]);
   }
 
-  // 글 페이지에서 씁니다. 이 토큰으로 열 수 없으면 false 를 돌려줍니다.
+  // 글 페이지에서 씁니다. 이 잠금 값으로 열 수 없으면 false 를 돌려줍니다.
   async function unlock(token, secret = token) {
     const file = await readFile(token), pkcs8 = file && await unwrap(secret, file);
     if (!pkcs8) return false;
@@ -63,7 +62,7 @@ const privatePosts = (() => {
     return true;
   }
 
-  // 글 관리에서 씁니다. 열쇠가 없으면 만들고, 새 토큰이면 이 브라우저에 남은 열쇠로 새 항목을 더합니다.
+  // 글 관리에서 씁니다. 열쇠가 없으면 만들고, 처음 보는 잠금 값이면 이 브라우저에 남은 열쇠로 새 항목을 더합니다.
   async function prepare(token, secret = token) {
     for (let attempt = 0; ; attempt++) {
       try {
@@ -108,7 +107,7 @@ const privatePosts = (() => {
     return sealed;
   }
   async function openBytes(buffer) {
-    if (!privateKey) throw new Error("이 토큰으로는 나만 보기 글을 열 수 없습니다.");
+    if (!privateKey) throw new Error("지금은 나만 보기 글을 열 수 없습니다.");
     const sealed = new Uint8Array(buffer);
     const key = await crypto.subtle.importKey("raw", await crypto.subtle.decrypt(RSA, privateKey, sealed.subarray(0, WRAPPED)), "AES-GCM", false, ["decrypt"]);
     return crypto.subtle.decrypt({name:"AES-GCM", iv:sealed.subarray(WRAPPED, WRAPPED + 12)}, key, sealed.subarray(WRAPPED + 12));
